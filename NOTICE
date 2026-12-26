@@ -1,0 +1,9 @@
+SPW Hook Helper
+Copyright (c) 2026 GaBoron
+SPDX-License-Identifier: GPL-3.0-only
+
+SPW Hook Helper, including host bindings contributed by GaBoron from other
+SPW plugins, is distributed under the GNU General Public License version 3
+only, without warranty. See LICENSE for the full terms.
+
+Source: https://github.com/GaBoron/SPW-Hook-Helper

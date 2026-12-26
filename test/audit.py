@@ -5,6 +5,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+NOTICES = {"io/github/gaboron/spwhooks/" + name: (ROOT / name).read_bytes()
+           for name in ("LICENSE", "NOTICE")}
 PUBLIC = ("AMLL into SPW", "Salt Enhancement", "SPW Echo", "SPW island", "SPW Lyrics", "SPW Track Mix")
 HOST = re.compile(r"xuncorp[./](?:voxzen|pisces|nebula)|\\u0[3579b]\w\w|\.marked\(\"|\.spwhooks\.(?:SpwHooks|QueueLayout)\b(?!\.)")
 REFLECTION = re.compile(r"\.get(?:Declared)?(?:Field|Method|Constructor)s?\(|\.declared(?:Fields|Methods|Constructors)|\.loadClass\(|Class\.forName|\.classfile\.|\.methods\b")
@@ -45,7 +47,7 @@ def verify_package(artifact, expected):
         if version not in artifact.name:
             raise ValueError(f"Unexpected plugin version {version} in {artifact}")
         embedded = [p for p in paths if "/spwhooks/" in p and p.endswith(".class")
-                    or p.endswith("spw-hook-helper.kotlin_module")]
+                    or p.endswith("spw-hook-helper.kotlin_module") or p.removeprefix("classes/") in NOTICES]
         if len(embedded) != len(expected) or set(embedded) != expected.keys():
             raise ValueError(f"{artifact} duplicate, obsolete or missing bindings: {set(embedded) ^ expected.keys()}")
         for path, data in expected.items():
@@ -61,8 +63,11 @@ def main():
     args = parser.parse_args()
     if args.jar:
         with zipfile.ZipFile(args.jar) as jar:
+            for name, contents in NOTICES.items():
+                if jar.read(name) != contents:
+                    raise ValueError(f"Incorrect Helper notice: {name}")
             expected = {"classes/" + name: jar.read(name) for name in jar.namelist()
-                        if name.endswith((".class", ".kotlin_module"))}
+                        if name.endswith((".class", ".kotlin_module")) or name in NOTICES}
         if "classes/io/github/gaboron/spwhooks/SpwHooks.class" not in expected:
             raise ValueError("Not a Helper JAR")
     for project in args.projects or [ROOT.parent / name for name in PUBLIC]:

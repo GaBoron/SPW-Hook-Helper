@@ -25,7 +25,20 @@ dependencies {
 
 kotlin.compilerOptions.moduleName.set("spw-hook-helper")
 java.withSourcesJar()
-publishing.publications.create<MavenPublication>("library") { from(components["java"]) }
+tasks.withType<Jar>().configureEach {
+    // Consumers embed this package subtree, including the license and attribution.
+    from(files("LICENSE", "NOTICE")) { into("io/github/gaboron/spwhooks") }
+}
+
+publishing.publications.create<MavenPublication>("library") {
+    from(components["java"])
+    pom.licenses {
+        license {
+            name.set("GPL-3.0-only")
+            url.set("https://www.gnu.org/licenses/gpl-3.0.html")
+        }
+    }
+}
 
 val verifyPoints = tasks.register<JavaExec>("verifyPoints") {
     dependsOn(tasks.testClasses)

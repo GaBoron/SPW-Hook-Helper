@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Structural discovery adapted from GaBoron/SPW-Lyrics (MIT), Copyright (c) 2026 GaBoron.
-// The original license is retained in licenses/SPW-Lyrics-MIT.txt.
+// Copyright (c) 2026 GaBoron. Structural discovery adapted from GaBoron/SPW-Lyrics.
 package io.github.gaboron.spwhooks.compose
 
 import java.io.IOException

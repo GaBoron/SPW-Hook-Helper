@@ -1,5 +1,7 @@
 # SPW Hook Helper
 
+Copyright © 2026 GaBoron。本库及从作者其他插件迁入的宿主适配代码统一采用 [GNU GPL 第 3 版（GPL-3.0-only）](LICENSE)。构建产物在 `io/github/gaboron/spwhooks/` 下附带 `LICENSE` 和 `NOTICE`，打包插件时请一并保留。
+
 集中维护 Salt Player for Windows 内部接口的 JVM 库。当前坐标为 `io.github.gaboron:spw-hook-helper:1.21.0-dev25-r1`，依次对应宿主 1.21.0、创意工坊 API dev25、适配修订 r1。[能力与使用方](HOOKS.md) 列出了各功能的维护入口。
 
 插件在构建时把 Helper 字节码嵌入自己的 `.spmod`。用户只安装需要的插件。Helper 没有插件入口、常驻进程或联网更新器。已安装的插件需要重新打包才能获得适配更新。
