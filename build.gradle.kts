@@ -17,6 +17,7 @@ repositories {
 
 dependencies {
     compileOnly(kotlin("stdlib"))
+    testRuntimeOnly(kotlin("stdlib"))
     compileOnly("org.jetbrains.compose.desktop:desktop:1.13.0-rc01")
     compileOnly("io.github.moriafly:salt-ui:3.1.0-alpha02")
     compileOnly("org.ow2.asm:asm:9.10.1")

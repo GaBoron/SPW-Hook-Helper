@@ -30,13 +30,21 @@ public final class SpwHooks {
     }
 
     private final ClassLoader loader;
+    private final HookPointCache persistentCache;
     private final Map<Point<?>, Object> cache = new IdentityHashMap<>();
 
     public SpwHooks(ClassLoader loader) {
+        this(loader, HookPointCache.disabled());
+    }
+
+    public SpwHooks(ClassLoader loader, HookPointCache persistentCache) {
         this.loader = Objects.requireNonNull(loader);
+        this.persistentCache = Objects.requireNonNull(persistentCache);
     }
 
     public ClassLoader loader() { return loader; }
+
+    public HookPointCache cache() { return persistentCache; }
 
     @SuppressWarnings("unchecked")
     public synchronized <T> T resolve(Point<T> point) throws ReflectiveOperationException {

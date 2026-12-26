@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.lyrics
 
 import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.HookPointCache
 import org.objectweb.asm.*
 import java.io.File
 import java.net.JarURLConnection
@@ -12,19 +13,48 @@ import java.util.jar.JarFile
 
 /** Resolves original source trace markers after obfuscation; refuses missing/ambiguous call sites. */
 data class NativeLyricsTarget(val owner: String, val method: String, val caller: String, val parameters: List<String>) {
+    private data class SourceIndex(val players: List<String>, val containers: List<String>)
+
     companion object {
+        const val POINT_ID = "lyrics.nativeTarget.index"
         private const val PLAYER_MARKER = "com.xuncorp.voxzen.ui.player.component.lyrics.PlayerLyrics (PlayerLyrics.kt:"
         private const val CONTAINER_MARKER = "com.xuncorp.spc.lyrics.component.LyricsContainer (LyricsContrainer.kt:"
-        private val indexCache = NativeLyricsIndexCache()
+        private val INDEX_CODEC = object : HookPointCache.Codec<SourceIndex> {
+            override fun encode(value: SourceIndex, out: MutableMap<String, String>) {
+                HookPointCache.putStringList(out, "players", value.players)
+                HookPointCache.putStringList(out, "containers", value.containers)
+            }
 
+            override fun decode(input: Map<String, String>): SourceIndex {
+                val players = HookPointCache.readStringList(input, "players", 1, 64)
+                val containers = HookPointCache.readStringList(input, "containers", 1, 64)
+                require(players.all { it.endsWith(".class") && it.length <= 1024 } &&
+                    containers.all { it.endsWith(".class") && it.length <= 1024 }) { "Invalid cached lyric index" }
+                require(players.distinct().size == players.size && containers.distinct().size == containers.size) {
+                    "Duplicate cached lyric index"
+                }
+                return SourceIndex(players, containers)
+            }
+        }
+
+        @JvmOverloads
         @Synchronized
-        fun discover(host: File = hostArchive(WorkshopApi::class.java), cache: NativeLyricsIndexCache = indexCache): NativeLyricsTarget {
+        fun discover(
+            host: File = hostArchive(WorkshopApi::class.java),
+            cache: HookPointCache = HookPointCache.disabled(),
+        ): NativeLyricsTarget {
             require(host.isFile) { "宿主代码不是可读取的 JAR，无法确认原生歌词入口" }
             val path = host.toPath()
             val before = revision(path)
-            val fingerprint = cache.fingerprint(path)
+            val identity = cache.identityOf(path)
             return JarFile(host).use { jar ->
-                val cached = cache.read(fingerprint)?.let { index -> runCatching { resolve(jar, index) }.getOrNull() }
+                val cached = identity?.let { id ->
+                    cache.read(id, POINT_ID, INDEX_CODEC)?.let { index ->
+                        runCatching { resolve(jar, index) }.getOrNull().also {
+                            if (it == null) cache.invalidate(POINT_ID)
+                        }
+                    }
+                }
                 if (cached != null) {
                     check(revision(path) == before) { "宿主代码在定位期间发生变化，请重新启用插件" }
                     return@use cached
@@ -32,12 +62,12 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
                 val index = scan(jar)
                 val target = resolve(jar, index)
                 check(revision(path) == before) { "宿主代码在定位期间发生变化，请重新启用插件" }
-                cache.write(fingerprint, index)
+                if (identity != null) cache.write(identity, POINT_ID, INDEX_CODEC, index)
                 target
             }
         }
 
-        private fun scan(jar: JarFile): NativeLyricsIndex {
+        private fun scan(jar: JarFile): SourceIndex {
             val players = mutableListOf<String>()
             val containers = mutableListOf<String>()
             for (entry in jar.entries()) {
@@ -49,10 +79,10 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
                 if (PLAYER_MARKER in strings) players += entry.name
                 if (CONTAINER_MARKER in strings) containers += entry.name
             }
-            return NativeLyricsIndex(players, containers)
+            return SourceIndex(players, containers)
         }
 
-        private fun resolve(jar: JarFile, index: NativeLyricsIndex): NativeLyricsTarget {
+        private fun resolve(jar: JarFile, index: SourceIndex): NativeLyricsTarget {
             fun reader(entryName: String, marker: String): ClassReader {
                 val entry = requireNotNull(jar.getJarEntry(entryName)) { "歌词源码定位已失效" }
                 val bytes = jar.getInputStream(entry).use { it.readBytes() }

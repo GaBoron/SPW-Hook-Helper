@@ -1,11 +1,83 @@
 package io.github.gaboron.spwhooks.navigation;
 
+import io.github.gaboron.spwhooks.HookPointCache;
 import java.lang.reflect.Modifier;
 import java.util.*;
 import static io.github.gaboron.spwhooks.navigation.HostBytecodeIndex.*;
 
 /** Structural queries. An ambiguous query is an error, never a best-effort choice. */
 public final class HostUiDiscovery {
+    public static final String POINT_ID = "navigation.hostUi";
+    public static final HookPointCache.Codec<Targets> CACHE_CODEC = new HookPointCache.Codec<>() {
+        @Override
+        public void encode(Targets targets, Map<String, String> out) {
+            putSite(out, "page", targets.page());
+            putSite(out, "captionEntry", targets.captionEntry());
+            putMethod(out, "captionControl", targets.captionControl());
+            putMethod(out, "back", targets.back());
+            putMethod(out, "closeWindow", targets.closeWindow());
+            putMethod(out, "navigate", targets.navigate());
+            putMethod(out, "collapsePlayer", targets.collapsePlayer());
+            putField(out, "playerState", targets.playerState());
+            putMethod(out, "playerExpanded", targets.playerExpanded());
+            out.put("navigation.count", Integer.toString(targets.navigation().size()));
+            for (int i = 0; i < targets.navigation().size(); i++) putMethod(out, "navigation." + i, targets.navigation().get(i));
+            putField(out, "backStack", targets.backStack());
+            out.put("locals.count", Integer.toString(targets.locals().size()));
+            for (int i = 0; i < targets.locals().size(); i++) putField(out, "locals." + i, targets.locals().get(i));
+        }
+
+        @Override
+        public Targets decode(Map<String, String> in) {
+            int navCount = Integer.parseInt(HookPointCache.requireValue(in, "navigation.count"));
+            if (navCount < 1 || navCount > 128) throw new IllegalArgumentException("Invalid navigation count: " + navCount);
+            var navigation = new ArrayList<Method>(navCount);
+            for (int i = 0; i < navCount; i++) navigation.add(readMethod(in, "navigation." + i));
+            int localCount = Integer.parseInt(HookPointCache.requireValue(in, "locals.count"));
+            if (localCount < 1 || localCount > 128) throw new IllegalArgumentException("Invalid locals count: " + localCount);
+            var locals = new ArrayList<Field>(localCount);
+            for (int i = 0; i < localCount; i++) locals.add(readField(in, "locals." + i));
+            return new Targets(
+                    readSite(in, "page"), readSite(in, "captionEntry"), readMethod(in, "captionControl"),
+                    readMethod(in, "back"), readMethod(in, "closeWindow"), readMethod(in, "navigate"),
+                    readMethod(in, "collapsePlayer"), readField(in, "playerState"), readMethod(in, "playerExpanded"),
+                    List.copyOf(navigation), readField(in, "backStack"), List.copyOf(locals));
+        }
+
+        private void putMethod(Map<String, String> out, String key, Method value) {
+            out.put(key + ".owner", value.owner());
+            out.put(key + ".name", value.name());
+            out.put(key + ".descriptor", value.descriptor());
+        }
+
+        private Method readMethod(Map<String, String> in, String key) {
+            return new Method(HookPointCache.requireValue(in, key + ".owner"),
+                    HookPointCache.requireValue(in, key + ".name"),
+                    HookPointCache.requireValue(in, key + ".descriptor"));
+        }
+
+        private void putField(Map<String, String> out, String key, Field value) {
+            out.put(key + ".owner", value.owner());
+            out.put(key + ".name", value.name());
+            out.put(key + ".descriptor", value.descriptor());
+        }
+
+        private Field readField(Map<String, String> in, String key) {
+            return new Field(HookPointCache.requireValue(in, key + ".owner"),
+                    HookPointCache.requireValue(in, key + ".name"),
+                    HookPointCache.requireValue(in, key + ".descriptor"));
+        }
+
+        private void putSite(Map<String, String> out, String key, Site value) {
+            putMethod(out, key + ".target", value.target());
+            out.put(key + ".caller", value.caller());
+        }
+
+        private Site readSite(Map<String, String> in, String key) {
+            return new Site(readMethod(in, key + ".target"), HookPointCache.requireValue(in, key + ".caller"));
+        }
+    };
+
     private static final String COMPOSE = "(Landroidx/compose/runtime/Composer;I)V";
     private static final String STACK = "Landroidx/navigation3/runtime/NavBackStack;";
     private static final String CAPTION = "(Lkotlin/jvm/functions/Function0;Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLjava/lang/String;FLkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V";

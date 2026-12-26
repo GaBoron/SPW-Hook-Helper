@@ -7,6 +7,7 @@ public class Verify {
     public static void main(String[] args) throws Exception {
         if (!VERSION.equals(args[0])) throw new AssertionError("version mismatch");
         QueueFixture.check();
+        CacheFixture.check();
         var hooks = new SpwHooks(Verify.class.getClassLoader());
         var custom = new Point<>("test", host -> new Object());
         if (hooks.resolve(custom) != hooks.resolve(custom)

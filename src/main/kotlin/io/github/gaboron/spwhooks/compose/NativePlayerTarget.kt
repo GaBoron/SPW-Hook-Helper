@@ -1,5 +1,6 @@
 package io.github.gaboron.spwhooks.compose
 
+import io.github.gaboron.spwhooks.HookPointCache
 import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget
 
 import com.xuncorp.spw.workshop.api.WorkshopApi
@@ -53,6 +54,115 @@ data class NativePlayerTarget(
     val parameters: List<String> get() = page.parameters
 
     companion object {
+        const val POINT_ID = "compose.nativePlayer"
+        @JvmField
+        val CACHE_CODEC: HookPointCache.Codec<NativePlayerTarget> = object : HookPointCache.Codec<NativePlayerTarget> {
+            override fun encode(value: NativePlayerTarget, out: MutableMap<String, String>) {
+                putMember(out, "page", value.page)
+                out["caller"] = value.caller
+                putMember(out, "theme", value.theme)
+                out["chrome.count"] = value.chrome.size.toString()
+                value.chrome.forEachIndexed { i, c ->
+                    putMember(out, "chrome.$i.member", c.member)
+                    out["chrome.$i.caller"] = c.caller
+                }
+                putMember(out, "glassEnabled", value.glassEnabled)
+                putMember(out, "glassCaller", value.glassCaller)
+                putMember(out, "sheetLocal", value.sheetLocal)
+                putMember(out, "sheetExpanded", value.sheetExpanded)
+                putMember(out, "sheetBottom", value.sheetBottom)
+                putMember(out, "sheetProgress", value.sheetProgress)
+                value.moreMenu?.let { m ->
+                    out["moreMenu.present"] = "1"
+                    putMember(out, "moreMenu.builder", m.builder)
+                    m.artistNames?.let { putMember(out, "moreMenu.artistNames", it) }
+                    putMember(out, "moreMenu.library", m.library)
+                    putMember(out, "moreMenu.trackFlow", m.trackFlow)
+                    putMember(out, "moreMenu.mediaId", m.mediaId)
+                    putMember(out, "moreMenu.playerState", m.playerState)
+                }
+                value.pointerSetting?.let { p ->
+                    out["pointerSetting.present"] = "1"
+                    putMember(out, "pointerSetting.getter", p.getter)
+                    val callers = p.callers.toList()
+                    out["pointerSetting.callers.count"] = callers.size.toString()
+                    callers.forEachIndexed { i, c -> putMember(out, "pointerSetting.callers.$i", c) }
+                }
+                putMember(out, "windowPlayerMount.scaffold", value.windowPlayerMount.scaffold)
+                putMember(out, "windowPlayerMount.caller", value.windowPlayerMount.caller)
+                out["captionThemeCallers.count"] = value.captionThemeCallers.size.toString()
+                value.captionThemeCallers.forEachIndexed { i, c -> putMember(out, "captionThemeCallers.$i", c) }
+                value.fullscreenCaption?.let { f ->
+                    out["fullscreenCaption.present"] = "1"
+                    putMember(out, "fullscreenCaption.icon", f.icon)
+                    putMember(out, "fullscreenCaption.caller", f.caller)
+                }
+            }
+
+            override fun decode(input: Map<String, String>): NativePlayerTarget {
+                val chromeCount = HookPointCache.requireValue(input, "chrome.count").toInt()
+                require(chromeCount in 0..32)
+                val chrome = List(chromeCount) { i ->
+                    Chrome(readMember(input, "chrome.$i.member"), HookPointCache.requireValue(input, "chrome.$i.caller"))
+                }
+                val moreMenu = if (input["moreMenu.present"] == "1") MoreMenu(
+                    readMember(input, "moreMenu.builder"),
+                    if (input.containsKey("moreMenu.artistNames.owner")) readMember(input, "moreMenu.artistNames") else null,
+                    readMember(input, "moreMenu.library"),
+                    readMember(input, "moreMenu.trackFlow"),
+                    readMember(input, "moreMenu.mediaId"),
+                    readMember(input, "moreMenu.playerState"),
+                ) else null
+                val pointerSetting = if (input["pointerSetting.present"] == "1") {
+                    val count = HookPointCache.requireValue(input, "pointerSetting.callers.count").toInt()
+                    require(count in 1..32)
+                    PointerSetting(
+                        readMember(input, "pointerSetting.getter"),
+                        List(count) { i -> readMember(input, "pointerSetting.callers.$i") }.toSet(),
+                    )
+                } else null
+                val captionCount = HookPointCache.requireValue(input, "captionThemeCallers.count").toInt()
+                require(captionCount in 0..32)
+                val captionThemeCallers = List(captionCount) { i -> readMember(input, "captionThemeCallers.$i") }
+                val fullscreenCaption = if (input["fullscreenCaption.present"] == "1") FullscreenCaption(
+                    readMember(input, "fullscreenCaption.icon"),
+                    readMember(input, "fullscreenCaption.caller"),
+                ) else null
+                return NativePlayerTarget(
+                    readMember(input, "page"),
+                    HookPointCache.requireValue(input, "caller"),
+                    readMember(input, "theme"),
+                    chrome,
+                    readMember(input, "glassEnabled"),
+                    readMember(input, "glassCaller"),
+                    readMember(input, "sheetLocal"),
+                    readMember(input, "sheetExpanded"),
+                    readMember(input, "sheetBottom"),
+                    readMember(input, "sheetProgress"),
+                    moreMenu,
+                    pointerSetting,
+                    WindowPlayerMount(
+                        readMember(input, "windowPlayerMount.scaffold"),
+                        readMember(input, "windowPlayerMount.caller"),
+                    ),
+                    captionThemeCallers,
+                    fullscreenCaption,
+                )
+            }
+
+            private fun putMember(out: MutableMap<String, String>, key: String, value: Member) {
+                out["$key.owner"] = value.owner
+                out["$key.name"] = value.name
+                out["$key.descriptor"] = value.descriptor
+            }
+
+            private fun readMember(input: Map<String, String>, key: String) = Member(
+                HookPointCache.requireValue(input, "$key.owner"),
+                HookPointCache.requireValue(input, "$key.name"),
+                HookPointCache.requireValue(input, "$key.descriptor"),
+            )
+        }
+
         private const val PAGE = "com.xuncorp.voxzen.ui.player.PlayerScreen (PlayerScreen.kt:"
         private const val SHEET_CONTENT = "com.xuncorp.voxzen.ui.main.surface.PlayerSheetContent (MainSurface.kt:"
         private const val SHEET_LAMBDA = "com.xuncorp.voxzen.ui.main.surface.PlayerBottomSheet.<anonymous>.<anonymous> (MainSurface.kt:"
@@ -82,7 +192,21 @@ data class NativePlayerTarget(
         private val captionThemeFlag =
             Member("com/moriafly/salt/ui/window/SaltWindowProperties", "getCaptionButtonIsDarkTheme", "()Z")
 
-        fun discover(host: File = NativeLyricsTarget.hostArchive(WorkshopApi::class.java)): NativePlayerTarget =
+        @JvmOverloads
+        fun discover(
+            host: File = NativeLyricsTarget.hostArchive(WorkshopApi::class.java),
+            cache: HookPointCache = HookPointCache.disabled(),
+        ): NativePlayerTarget {
+            val identity = cache.identityOf(host.toPath())
+            if (identity != null) {
+                cache.read(identity, POINT_ID, CACHE_CODEC)?.let { return it }
+            }
+            val resolved = discoverUncached(host)
+            if (identity != null) cache.write(identity, POINT_ID, CACHE_CODEC, resolved)
+            return resolved
+        }
+
+        private fun discoverUncached(host: File): NativePlayerTarget =
             JarFile(host).use { jar ->
                 val bodies = mutableListOf<Body>()
                 for (entry in jar.entries()) {

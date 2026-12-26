@@ -100,9 +100,9 @@ public final class Installed {
                 switch (plugin) {
                     case "io.github.gaboron.amllspw" -> {
                         var lyrics = companion(loader.loadClass(root + "lyrics.NativeLyricsTarget"));
-                        var cache = loader.loadClass(root + "lyrics.NativeLyricsIndexCache");
-                        var noCache = cache.getConstructor(Path.class).newInstance((Object) null);
-                        lyrics.getClass().getMethod("discover", File.class, cache).invoke(lyrics, archive.toFile(), noCache);
+                        var cacheType = loader.loadClass(root + "HookPointCache");
+                        var noCache = cacheType.getMethod("disabled").invoke(null);
+                        lyrics.getClass().getMethod("discover", File.class, cacheType).invoke(lyrics, archive.toFile(), noCache);
                         var player = companion(loader.loadClass(root + "compose.NativePlayerTarget"));
                         player.getClass().getMethod("discover", File.class).invoke(player, archive.toFile());
                         loader.loadClass(plugin + ".host.NativeMixHooks").getConstructor(ClassLoader.class, File.class)

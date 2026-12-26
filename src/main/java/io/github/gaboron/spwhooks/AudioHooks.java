@@ -21,8 +21,27 @@ public final class AudioHooks {
                 && Arrays.equals(method.getParameterTypes(), parameters), "BASS file factory");
     });
 
+    private static final String FILE_DECODER_POINT = "audio.fileDecoder";
+    private static final HookPointCache.Codec<String> STRING_CODEC = new HookPointCache.Codec<>() {
+        @Override public void encode(String value, Map<String, String> out) { out.put("value", value); }
+        @Override public String decode(Map<String, String> in) { return HookPointCache.requireValue(in, "value"); }
+    };
+
     public static final Point<String> FILE_DECODER = new Point<>("bass.decoder", host -> {
         var factory = host.resolve(FILE_STREAM);
+        var cache = host.cache();
+        var identity = cache.identityOf(factory.getDeclaringClass());
+        if (identity != null) {
+            var cached = cache.read(identity, FILE_DECODER_POINT, STRING_CODEC);
+            if (cached != null) {
+                try {
+                    host.loader().loadClass(cached);
+                    return cached;
+                } catch (ClassNotFoundException | LinkageError ignored) {
+                    cache.invalidate(FILE_DECODER_POINT);
+                }
+            }
+        }
         var owner = factory.getDeclaringClass().getName().replace('.', '/');
         var resource = Objects.requireNonNull(host.loader().getResource(owner + ".class"));
         var connection = (JarURLConnection) resource.openConnection();
@@ -45,7 +64,9 @@ public final class AudioHooks {
             }
         }
         if (matches.size() != 1) throw new NoSuchMethodException("BASS decoder matches: " + matches.size());
-        return matches.getFirst();
+        var resolved = matches.getFirst();
+        if (identity != null) cache.write(identity, FILE_DECODER_POINT, STRING_CODEC, resolved);
+        return resolved;
     });
 
     public record Source(Method player, Field active, Field decoded, Method handle, Method track, Method media) {}

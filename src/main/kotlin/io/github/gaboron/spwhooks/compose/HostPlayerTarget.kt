@@ -2,6 +2,7 @@
 // Copyright (c) 2026 GaBoron. Structural discovery adapted from GaBoron/SPW-Lyrics.
 package io.github.gaboron.spwhooks.compose
 
+import io.github.gaboron.spwhooks.HookPointCache
 import java.io.IOException
 import java.lang.classfile.Attributes
 import java.lang.classfile.ClassFile
@@ -23,6 +24,36 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
     private data class Body(val member: Member, val calls: List<Member>, val trace: String?)
 
     companion object {
+        const val POINT_ID = "compose.hostPlayer"
+        @JvmField
+        val CACHE_CODEC: HookPointCache.Codec<HostPlayerTarget> = object : HookPointCache.Codec<HostPlayerTarget> {
+            override fun encode(value: HostPlayerTarget, out: MutableMap<String, String>) {
+                putMember(out, "composition", value.composition)
+                out["caller"] = value.caller
+                putMember(out, "sheetLocal", value.sheetLocal)
+                putMember(out, "expanded", value.expanded)
+            }
+
+            override fun decode(input: Map<String, String>) = HostPlayerTarget(
+                readMember(input, "composition"),
+                HookPointCache.requireValue(input, "caller"),
+                readMember(input, "sheetLocal"),
+                readMember(input, "expanded"),
+            )
+
+            private fun putMember(out: MutableMap<String, String>, key: String, value: Member) {
+                out["$key.owner"] = value.owner
+                out["$key.name"] = value.name
+                out["$key.descriptor"] = value.descriptor
+            }
+
+            private fun readMember(input: Map<String, String>, key: String) = Member(
+                HookPointCache.requireValue(input, "$key.owner"),
+                HookPointCache.requireValue(input, "$key.name"),
+                HookPointCache.requireValue(input, "$key.descriptor"),
+            )
+        }
+
         private const val COMPOSER = "Landroidx/compose/runtime/Composer;"
         private const val SURFACE = "com.xuncorp.voxzen.ui.main.surface.MainSurface"
         private const val CONTENT_TRACE = "${SURFACE}Content ("
@@ -32,21 +63,27 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
         private const val SHEET_LOCAL = "()Landroidx/compose/runtime/ProvidableCompositionLocal<L$SHEET;>;"
 
         @JvmStatic
+        @JvmOverloads
         @Throws(Exception::class)
-        fun discover(host: Class<*>): HostPlayerTarget {
+        fun discover(host: Class<*>, cache: HookPointCache = HookPointCache.disabled()): HostPlayerTarget {
             val location = host.protectionDomain.codeSource?.location
-            if (location?.protocol == "file") return discover(Path.of(location.toURI()))
+            if (location?.protocol == "file") return discover(Path.of(location.toURI()), cache)
             val resource = host.getResource("/${host.name.replace('.', '/')}.class")
             if (resource?.protocol == "jar") {
                 val archive = (resource.openConnection() as JarURLConnection).jarFileURL
-                if (archive.protocol == "file") return discover(Path.of(archive.toURI()))
+                if (archive.protocol == "file") return discover(Path.of(archive.toURI()), cache)
             }
             throw IOException("Host code source is unavailable")
         }
 
         @JvmStatic
+        @JvmOverloads
         @Throws(IOException::class)
-        fun discover(archive: Path): HostPlayerTarget {
+        fun discover(archive: Path, cache: HookPointCache = HookPointCache.disabled()): HostPlayerTarget {
+            val identity = cache.identityOf(archive)
+            if (identity != null) {
+                cache.read(identity, POINT_ID, CACHE_CODEC)?.let { return it }
+            }
             val scan = Scan()
             if (Files.isDirectory(archive)) {
                 Files.walk(archive).use { files ->
@@ -59,7 +96,9 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                     }
                 }
             }
-            return scan.resolve()
+            val resolved = scan.resolve()
+            if (identity != null) cache.write(identity, POINT_ID, CACHE_CODEC, resolved)
+            return resolved
         }
     }
 

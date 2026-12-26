@@ -21,17 +21,67 @@ public final class DesktopHooks {
     private static final String SIGNATURE = "(Landroidx/compose/runtime/Composer;I)V";
     private static final String SCOPE = "com/moriafly/salt/ui/popup/PopupMenuScope";
 
+    private static final String NAVIGATION_POINT = "desktop.navigation";
+    private static final String PLAYER_MENU_POINT = "desktop.playerMenu";
+    private record MethodRef(String owner, String name, String descriptor) {}
+    private static final HookPointCache.Codec<MethodRef> METHOD_REF_CODEC = new HookPointCache.Codec<>() {
+        @Override
+        public void encode(MethodRef value, Map<String, String> out) {
+            out.put("owner", value.owner());
+            out.put("name", value.name());
+            out.put("descriptor", value.descriptor());
+        }
+
+        @Override
+        public MethodRef decode(Map<String, String> in) {
+            return new MethodRef(
+                    HookPointCache.requireValue(in, "owner"),
+                    HookPointCache.requireValue(in, "name"),
+                    HookPointCache.requireValue(in, "descriptor"));
+        }
+    };
+
     public static final Point<Site> NAVIGATION = new Point<>("desktop.navigation", host -> {
         var loader = host.loader();
         var method = method(loader, SpwHooks.NAVIGATION, "AppNavigation", SIGNATURE);
+        var cache = host.cache();
+        var identity = cache.identityOf(method.getDeclaringClass());
+        if (identity != null) {
+            var cached = cache.read(identity, NAVIGATION_POINT, METHOD_REF_CODEC);
+            if (cached != null) {
+                try {
+                    return new Site(method, loader.loadClass(cached.owner()));
+                } catch (ClassNotFoundException | LinkageError ignored) {
+                    cache.invalidate(NAVIGATION_POINT);
+                }
+            }
+        }
         var caller = locate(loader, "\u090e", NAV, candidate -> calls(candidate).stream()
                 .anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && call.owner().asInternalName().equals(NAV)
                         && call.name().equalsString("AppNavigation") && call.type().equalsString(SIGNATURE)));
-        return new Site(method, loader.loadClass(owner(caller)));
+        String callerOwner = owner(caller);
+        if (identity != null) {
+            cache.write(identity, NAVIGATION_POINT, METHOD_REF_CODEC,
+                    new MethodRef(callerOwner, caller.methodName().stringValue(), caller.methodType().stringValue()));
+        }
+        return new Site(method, loader.loadClass(callerOwner));
     });
 
     public static final Point<Method> PLAYER_MENU = new Point<>("desktop.playerMenu", host -> {
-        var builder = locate(host.loader(), "\u0169", SCOPE, candidate -> {
+        var loader = host.loader();
+        var cache = host.cache();
+        var identity = hostIdentity(loader, cache);
+        if (identity != null) {
+            var cached = cache.read(identity, PLAYER_MENU_POINT, METHOD_REF_CODEC);
+            if (cached != null) {
+                try {
+                    return method(loader, cached.owner(), cached.name(), cached.descriptor());
+                } catch (Exception | LinkageError ignored) {
+                    cache.invalidate(PLAYER_MENU_POINT);
+                }
+            }
+        }
+        var builder = locate(loader, "\u0169", SCOPE, candidate -> {
             if (!candidate.flags().has(AccessFlag.STATIC)
                     || !candidate.methodType().stringValue().endsWith("L" + SCOPE + ";)Lkotlin/Unit;")) return false;
             var calls = calls(candidate);
@@ -40,8 +90,24 @@ public final class DesktopHooks {
                     && calls.stream().anyMatch(c -> c.owner().asInternalName().equals(SCOPE)
                     && c.name().equalsString("item$default"));
         });
-        return method(host.loader(), owner(builder), builder.methodName().stringValue(), builder.methodType().stringValue());
+        String builderOwner = owner(builder);
+        String builderName = builder.methodName().stringValue();
+        String builderDesc = builder.methodType().stringValue();
+        var resolved = method(loader, builderOwner, builderName, builderDesc);
+        if (identity != null) {
+            cache.write(identity, PLAYER_MENU_POINT, METHOD_REF_CODEC, new MethodRef(builderOwner, builderName, builderDesc));
+        }
+        return resolved;
     });
+
+    private static HookPointCache.HostIdentity hostIdentity(ClassLoader loader, HookPointCache cache) {
+        if (!cache.isEnabled()) return null;
+        try {
+            return cache.identityOf(loader.loadClass(SpwHooks.NAVIGATION));
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return null;
+        }
+    }
 
     private static List<InvokeInstruction> calls(MethodModel method) {
         return method.code().stream().flatMap(code -> code.elementList().stream())
