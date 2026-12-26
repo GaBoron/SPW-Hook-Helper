@@ -28,6 +28,8 @@ public class Verify {
                 AudioHooks.FILE_STREAM, AudioHooks.FILE_DECODER, AudioHooks.SOURCE,
                 DesktopHooks.NAVIGATION, DesktopHooks.PLAYER_MENU))
             System.out.println(hooks.resolve(point));
+        for (var event : HostEvent.values()) event.resolve(hooks.loader());
+        System.out.println("Verified " + HostEvent.values().length + " host events");
         var withoutHints = new SpwHooks(new ClassLoader(hooks.loader()) {
             @Override public java.io.InputStream getResourceAsStream(String name) {
                 if (name.startsWith("androidx/compose/ui/")) return null;

@@ -1,68 +1,37 @@
-# SPW 1.21.0 点位清单
+# 宿主适配清单
 
-按功能区分注册到 Workshop 的拦截点和调用时需要的反射读取点。表中的 API 是各插件自己的编译版本。源码文件名可用于在相应项目中定位安装和释放逻辑。
+按宿主能力定位维护文件。Java 和 Kotlin 源码根包均为 `io.github.gaboron.spwhooks`。表中列出解析入口，具体参数、返回值和调用方约束以源文件为准。业务回调、权限、UI、动画和存储由各插件持有。
 
-## 已由 Helper 定位
-
-| 入口 | 返回值与辨认依据 | 使用项目 |
+| 能力 | Helper 入口 | 适配内容 |
 | --- | --- | --- |
-| `SpwHooks.PLAYBACK`、`CONTROLLER`、`SERVICE` | 控制器 Class 或注册所需的类名 | AMLL、增强、Echo、词岛、歌词 |
-| `SERVICE_FIELD` | 控制器中唯一静态 PlaybackService 字段，不依赖字段名 | AMLL、歌词、混音 |
-| `SPEED`、`CHANGE_SPEED`、`CHANGE_VOLUME` | 分别匹配无参 float、单 float 参数的 void 实例方法 | AMLL、增强、Echo、歌词、词岛按需使用 |
-| `QUEUE_FLOW`、`CHANGE_MODE` | 队列 StateFlow 与单枚举参数的切换方法，排除无参重载 | AMLL、增强、Echo、词岛 |
-| `QUEUE` | 从泛型推导快照类，沿构造参数槽、字段写入和简单 getter 识别两套顺序、索引、模式、就绪状态及条目 | AMLL、增强、Echo、词岛 |
-| `ENTRY_KEY` | MoveBefore 的静态条目键算法，返回字符串。与 `QueueLayout.slot()` 的整数槽位区别使用 | AMLL、词岛 |
-| `MEDIA_ID`、`MEDIA_PATH` | 六字符串构造器的首尾参数 | Echo、AMLL、混音 |
-| `TITLE`、`ARTIST` | 沿 PiscesUtilKt 的 UI 格式化方法找出原始字符串读取方法 | AMLL、词岛 |
-| `LYRICS_CLOCK` | PlaybackService 中宿主歌词时钟的静态 lambda 和 long 返回签名 | 歌词 |
-| `DesktopHooks.NAVIGATION` | AppNavigation 与调用它的 Compose 类 | 增强、混音 |
-| `DesktopHooks.PLAYER_MENU` | 同时调用桌面歌词设置和菜单 item 的静态构建方法，末参数为 PopupMenuScope | 歌词、混音 |
-| `AudioHooks.FILE_STREAM` | BASS 的静态文件流工厂，参数 String、long、long、int，返回 int | AMLL、增强、混音 |
-| `AudioHooks.FILE_DECODER`、`SOURCE` | 调用工厂的 Pisces 实现类名，以及正在播放的源、解码通道、曲目与媒体读取链 | 混音 |
+| 播放服务 | SpwHooks、playback.PlayerControls、Transport、PlaybackWindow | Controller、Service 单例与字段、播放暂停、切歌、定位、模式、倍速、音量、窗口和桌面歌词 |
+| 命令与事件 | HostEvent、Members | JVM 完整签名、重载和可访问性，覆盖播放、队列、设备、设置、导航、搜索及曲库变更 |
+| 播放状态 | playback.PlaybackProgress、PlaybackSpeed、VolumeBindings、PlaybackState、PlaybackSettings、OutputState、AudioSource | 播放进度和状态流、配置、音源、设备与输出格式、实时会话角色 |
+| 媒体与封面 | SpwHooks、playback.ArtworkBindings、navigation.StateTargets | 媒体字段、进度和封面状态流、引用计数位图、封面更新与尺寸变更 |
+| 系统媒体 | playback.MediaSession、MediaDisplay、SessionBindings | JMTC 同步任务、元数据、播放状态、时间线、执行器和 SMTC 适配器 |
+| 队列 | QueueLayout、queue.QueueCommands、HostQueueSelection、PlaybackModes、playback.QueueInsertion、TogetherBindings | 原始与随机顺序、双索引、槽位和重复曲目、插入与选择、会话命令 |
+| 歌词 | lyrics.NativeLyricsTarget、NativeLyricsIndexCache、PlayerLyrics、HostPlaybackClock、ObjectGraphProbe、SpwPlaybackLyricsReloader | 原生歌词调用方、歌词文档、行起止时间、媒体对应关系、时钟、重新加载及代次校验 |
+| 曲库 | library.LibraryRefresh、LibraryIndexTargets、TrackRows、PlaylistRows | 扫描状态、分组索引、列表和网格状态、曲目、回放增益、播放列表及成员 |
+| 音频 | AudioHooks、audio.DecoderBindings、CurrentSource、MixTargets、AudioImportTargets、NebulaAccess、PlayerVolume | BASS 文件入口、当前解码器、混音生命周期、导入和标签、设备及音量 |
+| 导航 | DesktopHooks、navigation.HostBytecodeIndex、HostUiDiscovery、DesktopDiscovery、EntryBindings、PageTargets、NativeNavigation、PageNavigation、WindowSettings | 页面栈、路由、导航提供器、窗口、播放器展开收起、快捷入口 |
+| 菜单 | navigation.HostPlayerMenuDiscovery、MenuBindings、TrackFields、ModeTargets、DesktopHooks.PLAYER_MENU | 播放菜单构造、文件操作、曲目字段、模式及队列控件 |
+| Compose 页面 | compose.DesktopUi、Site、NativePlayerTarget、HostPlayerTarget、SidebarSymbols、SidebarRoute、SidebarBindings、LayoutNodes | 方法与调用方、播放器层、展开状态、侧栏行、样式和节点 |
+| Compose 控件 | compose.PlayerBarTargets、QueuePopup、ProgressTargets、SeekTargets、VolumeTargets、PopupGlass | 播放栏、队列弹窗、进度拖动、歌词预览、音量和设备弹窗。PlayerPopups.kt 还提供歌词子菜单与底部面板入口 |
 
-UI 两个入口先验证当前版本的候选类。候选失效后仅扫描宿主归档中重定位到 Compose UI 的顶层类。文件解码器仅扫描 Pisces 的 BASS 实现目录。涉及同类型音频通道的 `SOURCE` 保留显式版本映射，升级后需检查通道语义。只有对应插件请求点位时才会解析。
+## 公开插件接入与回归
 
-## 插件注册位置及保留的专用逻辑
+| 仓库 | 使用的能力 | 主要验证 |
+| --- | --- | --- |
+| AMLL into SPW | 原生歌词和播放页、混音、文件解码、媒体、播放控制、队列、一起听、导航与菜单 | regressionTest、原生回归、安装包内解析 |
+| Salt Enhancement | 快捷键与命令、曲库刷新和索引、导入、设备、播放模式和队列、进度、歌词、播放器和侧栏控件、弹窗、系统媒体 | check、checkAudio、宿主类路径下的界面与 CLI 测试 |
+| SPW Echo | 播放和曲库事件、设备和音源快照、队列、Nebula、侧栏与页面入口 | test、HostEvent 全签名、侧栏解析 |
+| SPW island | 播放页可见性、媒体、队列与选曲、控制器、音量 | regressionTest、播放页解析 |
+| SPW Lyrics | 导航与菜单、播放时钟、服务对象图、歌词重载 | test、regressionTest、导航及菜单解析 |
+| SPW Track Mix | 文件流和当前解码器、曲目和播放菜单、主题与对话框 | hostBindingCheck、pcmCheck、bassCheck |
 
-### [AMLL into SPW](https://github.com/GaBoron/AMLL-into-SPW) · dev24
+## 维护边界
 
-- `AmllPlugin`、`NativeLyricsTarget` 定位 PlayerLyrics 调用 LyricsContainer 的位置，替换歌词内容。
-- `NativePlayerContent`、`NativePlayerTarget` 处理 PlayerScreen、底部面板与支架、图层、图标、玻璃开关和鼠标指针设置。更多菜单还要复用宿主曲库、导航与状态参数。
-- `NativeMixHooks` 观察交叉混音开始、交接、完成和取消，读取两路曲目与进度。
-- `NativePlayerQueue`、`NativePlayerActions`、`NativePlayerSpectrum` 使用公共读取点。挂起命令、音量策略、频谱解码和同步留在插件。
-
-### [Salt Enhancement](https://github.com/GaBoron/Salt-Enhancement) · dev25
-
-- `AudioImport` 拦截扩展名列表、scanAudioTag 和文件流创建，导入格式与标签构造由插件决定。
-- `AlphabetIndex` 对歌曲、歌手、专辑界面及列表、快速跳转项追加索引。
-- `SidebarBindings`、`CompactSidebar`、`SidebarEnhancements` 处理 MainSurface、NavigationContent、侧栏、覆盖层、间距与启动状态。弹窗由 `AppDialog` 使用公共导航入口。
-- `PlayerBarGap`、`PlayerBarText`、`SmoothProgress`、`SeekPreviewLyrics` 处理迷你播放器封面、尾部控件、时间文字、进度条和悬停弹窗。另有 `VolumeDevicePicker` 音量弹窗和 `PlayerKeepAwake` 播放面板观察。
-- `ShuffleQueue` 替换 PlaybackQueuePopup 并复用原生行及清空动作。`LyricsCopyMenu` 使用 PlayerMoreMenuFlyout 内部歌词子菜单，签名与公共外层菜单不同。
-- `SmtcLyrics` 观察 JmtcManager.updateMediaProperties。设备音量持久化、歌词读取、快捷键、CLI 和曲库控制保留业务参数及权限处理。
-
-### [SPW Echo](https://github.com/GaBoron/SPW-Echo) · dev24
-
-- `EchoSidebar`、`SidebarSymbols`、`ReportNavigation` 注册导航条目和侧栏行，复用宿主布局、宽度和报告页面容器。
-- `NativePlaybackCapture` 观察播放、暂停、上下曲、准备、按索引选曲、清空、移动、替换、添加、移除、下一首、按条目标识选择与移动；另有停止、释放音频引擎、模式、音量、倍速、增益、自动混音、跟唱和输出设备命令。
-- 还观察曲目上下文菜单、歌词面板、桌面歌词、主窗可见性、导航与回退、播放页展开收起、搜索开关。队列已接入公共布局。侧栏、搜索、设备、曲库仓库和 Nebula 标签等专用混淆映射仍由 Echo 维护。
-
-### [SPW island](https://github.com/GaBoron/SPW-island) · dev23
-
-- `HostPlayerTarget`、`HostPlayerObservation` 在 MainSurface 的内容调用后读取播放面板展开状态。可见性观察不负责替换播放器。
-- `HostPlaybackQueue`、`HostQueueEntries`、`HostQueueSelection`、`HostVolumeControl` 使用公共队列和音量入口。模式降级、选曲协程桥、AppConfig 与 Spkv 写入继续独立。
-
-### [SPW Lyrics](https://github.com/GaBoron/SPW-Lyrics) · dev25
-
-- `HostUiHooks` 拦截导航、返回和关闭窗口，替换工作页并在标题栏入口后追加内容。保留未保存编辑的离开确认、操作重放与宿主点位缓存。
-- `HostPlayerMenuDiscovery` 在缓存未命中时解析公共播放器菜单，`HostPlayerMenu` 追加歌词工具。
-- `HostPlaybackClock` 读取歌词时钟和倍速并允许调速。`SpwPlaybackLyricsReloader` 通过公共服务字段查找加载器，保留对象图回退和重载代次检查。
-
-### [SPW Track Mix](https://github.com/GaBoron/SPW-Track-Mix) · dev24
-
-- `TrackMixPlugin` 在文件流创建后检查路径、偏移、长度、调用栈及返回句柄。只接受宿主文件解码器打开的完整文件，避免把分析流当作播放流。
-- `HostPlaybackSource` 处理启用前已打开的文件，重复核对读取期间源与曲目是否切换。
-- `TrackMixHostUi` 在主导航之后显示对话框，在播放器菜单构建后追加混音入口。与 AMLL 共存、平台和宿主版本限制仍由插件决定。
-
-## 升级时如何判断修改范围
-
-四个队列消费者共用一个构造参数映射。遇到字段和 getter 改名，先跑 Helper 检查；若快照结构变动，集中修改 `QueueLayout`。菜单类迁移时分别检查外层菜单和歌词子菜单。BASS 工厂变化时同时验证导入、原曲分析和混音场景。专用 Compose 内容、混音回调、命令语义或 Workshop 注册协议改变时，仍需核对插件代码。
+- 宿主普通方法使用完整签名或唯一结构。混淆字段可用构造入参、直接字段写入和有区分度的样本交叉验证。Compose 还要核对调用方，防止在别的界面替换同名控件。
+- 发现签名不符、缺失、歧义或访问被拒绝时停止该项解析。消费方按功能隔离异常并释放已安装的句柄。不得扫描失败后取第一个同型候选。
+- 自有插件的新增映射和兼容分支只进 Helper。插件可以用已解析的句柄读取值、注册回调、决定何时执行或恢复。第三方库和插件自己的桥接代码单独审查。
+- 模拟改名检查覆盖队列字段与方法、单个控制器事件以及有歧义的 getter。真实宿主验证覆盖当前版本。宿主增加新语义、调整线程模型或改变参数含义时，需要复核消费方行为。

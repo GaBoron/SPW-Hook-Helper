@@ -1,8 +1,31 @@
-plugins { java }
+plugins {
+    kotlin("jvm") version "2.4.20"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"
+    `maven-publish`
+}
 group = "io.github.gaboron"
 version = "1.21.0-dev25-r1"
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 sourceSets.test { java.setSrcDirs(listOf("test")) }
+
+repositories {
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
+    mavenCentral()
+    google { content { includeGroupByRegex("androidx\\..*") } }
+    maven("https://jitpack.io") { content { includeGroup("com.github.Moriafly.spw-workshop-api") } }
+}
+
+dependencies {
+    compileOnly(kotlin("stdlib"))
+    compileOnly("org.jetbrains.compose.desktop:desktop:1.13.0-rc01")
+    compileOnly("io.github.moriafly:salt-ui:3.1.0-alpha02")
+    compileOnly("org.ow2.asm:asm:9.10.1")
+    compileOnly("com.github.Moriafly.spw-workshop-api:spw-workshop-api:0.1.0-dev25") { isTransitive = false }
+}
+
+kotlin.compilerOptions.moduleName.set("spw-hook-helper")
+java.withSourcesJar()
+publishing.publications.create<MavenPublication>("library") { from(components["java"]) }
 
 val verifyPoints = tasks.register<JavaExec>("verifyPoints") {
     dependsOn(tasks.testClasses)
