@@ -1,6 +1,6 @@
 # SPW Hook Helper
 
-[![最新版本](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/latest) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](#接入方式) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
+[![v1.21.0-dev25-r2](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v1.21.0-dev25-r2) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](#接入方式) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
 
 面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
