@@ -60,7 +60,7 @@ fun discoverPlayerTarget(): HostPlayerTarget =
 
 ## 接入方式
 
-本库通过 Gradle 复合构建或本地 Maven 仓库接入。当前坐标为 `io.github.gaboron:spw-hook-helper:1.21.0-dev25-r1`。
+本库通过 Gradle 复合构建或本地 Maven 仓库接入。当前坐标为 `io.github.gaboron:spw-hook-helper:1.21.0-dev25-r2`。
 
 1. 在插件 `settings.gradle.kts` 中优先引用本地检出的仓库，否则回退到 `mavenLocal`：
 
@@ -79,7 +79,7 @@ if (hooks != null) {
 2. 在插件 `build.gradle.kts` 中声明依赖并在打包 `.spmod` 时内嵌本库字节码与许可声明（运行环境由宿主提供 Kotlin、Workshop API、Compose 与 Salt UI；使用 `NativeLyricsTarget`、`NativePlayerTarget` 或 `MixTargets` 时需由插件提供 OW2 ASM）：
 
 ```kotlin
-val hookVersion = "1.21.0-dev25-r1"
+val hookVersion = "1.21.0-dev25-r2"
 val embeddedHooks = configurations.create("embeddedHooks") {
     isCanBeConsumed = false
     isTransitive = false
