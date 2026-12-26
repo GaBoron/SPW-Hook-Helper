@@ -2,67 +2,42 @@
 
 [![最新版本](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/latest) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![接入指南](docs/badges/integration.svg)](#接入方式) [![第三方声明](docs/badges/notices.svg)](THIRD_PARTY_NOTICES.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![开源许可](docs/badges/license.svg)](LICENSE)
 
-面向 Salt Player for Windows（SPW）插件开发的通用 JVM Hook 点位解析辅助库。集中提供宿主内部类/方法定位、结构唯一性校验与按插件隔离的字节码点位缓存，避免在业务插件中重复编写混淆适配与扫描代码。
+面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
-本库在插件构建阶段以内嵌方式打包进 `.spmod`，不包含独立插件入口、常驻进程或联网功能；用户无需单独安装本库。
+插件通过 Helper 获取方法、字段和调用点，不必分别维护宿主混淆后的类名与扫描规则。Helper 在构建阶段嵌入插件包，无需用户额外安装。
 
-## 能力分类
+**当前适配：SPW 1.21.0 · Workshop API dev25**
 
-所有 Java 与 Kotlin 源码位于 `io.github.gaboron.spwhooks` 包下，按宿主能力划分。完整 API、参数与缓存说明见 [HOOKS.md](HOOKS.md)。
+## 主要能力
 
-| 能力 | 主要入口 | 说明 |
-| --- | --- | --- |
-| 核心与缓存 | `SpwHooks`、`HookPointCache`、`Members` | 点位注册、内存缓存、按插件隔离的持久化字节码点位缓存 |
-| 播放与状态 | `playback.*`、`SpwHooks` | 播放控制、进度与状态流、音量、设备、封面及系统媒体会话 |
-| 命令与事件 | `HostEvent` | 播放、队列、设备、设置、导航、搜索与曲库变更的完整 JVM 签名 |
-| 队列 | `QueueLayout`、`queue.*` | 原始与随机顺序、索引、槽位、播放模式与队列操作 |
-| 歌词 | `lyrics.*` | 原生歌词调用点、歌词文档、播放时钟与重载入口 |
-| 曲库与音频 | `library.*`、`AudioHooks`、`audio.*` | 曲库刷新与索引、曲目/歌单行、BASS 解码与混音入口 |
-| 导航与菜单 | `DesktopHooks`、`navigation.*` | 页面栈、路由、窗口动作与播放器菜单构造入口 |
-| Compose UI | `compose.*` | 桌面主界面、播放页、播放栏、侧栏与弹窗的调用点及调用方 |
+| 能力 | 提供内容 |
+| --- | --- |
+| 播放与状态 | 播放控制、进度、音量、音源、设备与媒体会话 |
+| 队列与曲库 | 播放队列、随机顺序、曲库索引、曲目和歌单 |
+| 歌词 | 原生歌词入口、播放时钟、歌词行与重新加载 |
+| 音频 | 解码、混音、标签读取与音频导入 |
+| 导航与界面 | 页面栈、路由、窗口、菜单与 Compose UI 调用点 |
+| 点位解析 | 反射签名校验、字节码扫描与持久化缓存 |
 
-## 最小调用示例
-
-### 解析反射点位与宿主事件
-
-```kotlin
-import com.xuncorp.spw.workshop.api.WorkshopApi
-import io.github.gaboron.spwhooks.HostEvent
-import io.github.gaboron.spwhooks.SpwHooks
-
-private val hooks = SpwHooks(WorkshopApi::class.java.classLoader)
-
-fun titleOrNull(mediaItem: Any): String? = try {
-    hooks.resolve(SpwHooks.TITLE).invoke(mediaItem) as? String
-} catch (_: ReflectiveOperationException) {
-    null
-}
-
-fun pauseMethod() = HostEvent.pause.resolve(hooks.loader())
-```
-
-### 使用持久化点位缓存
-
-对需要扫描宿主字节码的点位，可为当前插件创建独立的 `HookPointCache`。缓存自动绑定宿主归档哈希、Helper 版本与点位标识；宿主或 Helper 升级、缓存损坏或点位失效时自动重新扫描。
-
-```kotlin
-import com.xuncorp.spw.workshop.api.WorkshopApi
-import io.github.gaboron.spwhooks.HookPointCache
-import io.github.gaboron.spwhooks.compose.HostPlayerTarget
-
-private val cache = HookPointCache.forPlugin("your-plugin-id")
-
-fun discoverPlayerTarget(): HostPlayerTarget =
-    HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
-```
-
-更多入口（含 `HostUiDiscovery`、`NativeLyricsTarget`、`NativePlayerTarget`、`DesktopUi` 与缓存失效回退模式）见 [HOOKS.md](HOOKS.md)。
+Helper 不负责注册业务 Hook、管理插件生命周期或申请宿主权限，也不包含独立插件入口和联网功能。
 
 ## 接入方式
 
-本库通过 Gradle 复合构建或本地 Maven 仓库接入。当前坐标为 `io.github.gaboron:spw-hook-helper:1.21.0-dev25-r2`。
+需要 JDK 25、Gradle 9+ 和已配置 Workshop API 的 SPW 插件工程。
 
-1. 在插件 `settings.gradle.kts` 中优先引用本地检出的仓库，否则回退到 `mavenLocal`：
+### 1. 获取源码
+
+在插件仓库根目录执行下列命令，将所需版本检出到 `.spw-helper`：
+
+```powershell
+git clone --depth 1 --branch v1.21.0-dev25-r2 https://github.com/GaBoron/SPW-Hook-Helper.git .spw-helper
+```
+
+将 `.spw-helper/` 加入插件的 `.gitignore`。也可以把 Helper 仓库放在插件仓库的同级目录，命名为 `SPW Hook Helper`，便于同时开发。
+
+### 2. 配置 Gradle
+
+在插件的 `settings.gradle.kts` 中加入：
 
 ```kotlin
 val hooks = listOf(file(".spw-helper"), file("../SPW Hook Helper"))
@@ -76,7 +51,7 @@ if (hooks != null) {
 }
 ```
 
-2. 在插件 `build.gradle.kts` 中声明依赖并在打包 `.spmod` 时内嵌本库字节码与许可声明（运行环境由宿主提供 Kotlin、Workshop API、Compose 与 Salt UI；使用 `NativeLyricsTarget`、`NativePlayerTarget` 或 `MixTargets` 时需由插件提供 OW2 ASM）：
+在 `build.gradle.kts` 中声明依赖，并将 Helper 嵌入现有 `plugin` 打包任务：
 
 ```kotlin
 val hookVersion = "1.21.0-dev25-r2"
@@ -94,33 +69,47 @@ tasks.named<Zip>("plugin") {
             val jar = files.single().asFile
             check(jar.name == "spw-hook-helper-$hookVersion.jar") { "Unexpected SPW Hook Helper: $jar" }
             zipTree(jar)
-        })
-        include("io/github/gaboron/spwhooks/**", "META-INF/spw-hook-helper.kotlin_module")
+        }) {
+            include("io/github/gaboron/spwhooks/**", "META-INF/spw-hook-helper.kotlin_module")
+        }
     }
 }
 ```
 
-## 本地构建
+Kotlin、Workshop API、Compose 与 Salt UI 由运行环境提供。使用 `NativeLyricsTarget`、`NativePlayerTarget` 或 `MixTargets` 时，还需要由调用方提供 OW2 ASM。
 
-环境要求：JDK 25、Gradle 9+。
+### 3. 调用接口
 
-```powershell
-# 编译并运行内置点位与缓存校验
-gradle build --no-daemon
+以下代码在插件运行期间使用宿主类加载器定位曲目标题的读取方法：
 
-# 可选：指定本机 SPW 宿主归档执行实机签名与结构校验
-gradle build --no-daemon "-PspwArchive=C:\path\to\spw-host.jar"
+```kotlin
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.SpwHooks
 
-# 可选：发布到本地 Maven 仓库供无复合构建的项目引用
-gradle publishToMavenLocal --no-daemon
+private val hooks = SpwHooks(WorkshopApi::class.java.classLoader)
+
+fun readTitle(mediaItem: Any): String? =
+    hooks.resolve(SpwHooks.TITLE).invoke(mediaItem) as? String
 ```
 
-## 版本规则与宿主兼容性
+解析失败时应在插件的功能边界处理异常，而不是让整个插件停止工作。点位缓存、进阶调用方式及能力索引见 [API 参考](HOOKS.md)。
 
-- **版本格式**：`<宿主版本>-<Workshop API>-r<修订号>`，例如 `1.21.0-dev25-r1` 对应 SPW `1.21.0`、Workshop API `dev25`、第 1 次适配修订。运行时可通过 `SpwHooks.VERSION` 与 `SpwHooks.HOST_VERSION` 读取。
-- **兼容性策略**：所有点位解析均校验签名、结构或调用方唯一性；发现缺失、歧义或签名不符时直接抛出异常并拒绝绑定，由调用方按功能边界降级并保留宿主原行为。
-- **发布形式**：GitHub Release 仅发布版本标签（如 `v1.21.0-dev25-r1`）与更新说明，不上传预编译 JAR 资产。
+通过插件原有构建流程生成 `.spmod`，确认其中包含 Helper 的类文件、Kotlin 模块元数据及许可声明。
 
-## 许可证与声明
+## 构建与版本
 
-本库采用 [GNU GPL v3.0 only](LICENSE) 许可，Copyright © 2026 GaBoron。构建产物在 `io/github/gaboron/spwhooks/` 下附带 `LICENSE` 与 `NOTICE`，内嵌打包时请一并保留。编译期第三方依赖说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+在 Helper 仓库根目录执行：
+
+```powershell
+gradle build --no-daemon
+```
+
+如不使用复合构建，可以执行 `gradle publishToMavenLocal --no-daemon`，供插件从本地 Maven 仓库解析依赖。GitHub Release 仅提供源码版本标签与更新说明，不提供预编译 JAR 或远程 Maven 包。
+
+版本格式为 `<宿主版本>-<Workshop API>-r<修订号>`。例如 `1.21.0-dev25-r2` 表示针对 SPW 1.21.0 / dev25 的第二次修订；Git 标签为 `v1.21.0-dev25-r2`。构建及 CI 应锁定相同标签与依赖版本。
+
+宿主实现发生变化后，需使用对应版本的 Helper。版本一致不代表宿主内部结构一定兼容，点位无法唯一定位时，Helper 会拒绝绑定。
+
+## 许可证
+
+[GNU GPL v3.0 only](LICENSE)。使用或再分发时请保留 Helper 随附的许可与署名文件。编译期依赖及打包说明见 [第三方声明](THIRD_PARTY_NOTICES.md)。

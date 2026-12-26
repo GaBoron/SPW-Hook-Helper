@@ -1,68 +1,175 @@
-# API 与能力参考
+# API 参考
 
-所有公开接口均位于 `io.github.gaboron.spwhooks` 包下。本库仅负责解析宿主类、字段、方法、调用方与结构描述符，不持有业务回调、UI、权限判断或插件状态。
+[返回 README](README.md) · [接入方式](README.md#接入方式)
 
-## 核心入口
+本库的根包为 `io.github.gaboron.spwhooks`。下面按使用流程与宿主能力介绍接口，类名均相对于该根包。
 
-### `SpwHooks`
+## 核心接口
 
-按宿主 `ClassLoader` 创建一个实例，用于解析并按引用标识在内存中缓存成功的 `SpwHooks.Point<T>`。
+在插件启用时获取宿主类加载器，为该插件创建一份解析器。简单反射点位只在当前 `SpwHooks` 实例中缓存，重新创建实例即可重新解析。
 
-- `SpwHooks(loader: ClassLoader)`：仅启用内存缓存，不写入磁盘。
-- `SpwHooks(loader: ClassLoader, cache: HookPointCache)`：为需要扫描字节码的点位（如 `DesktopHooks.NAVIGATION`、`DesktopHooks.PLAYER_MENU`、`AudioHooks.FILE_DECODER`）启用持久化缓存；简单反射点位不写磁盘。
-- `resolve(point: Point<T>): T`：解析指定点位；失败时抛出 `ReflectiveOperationException` 且不缓存失败结果。
-- `SpwHooks.VERSION` / `SpwHooks.HOST_VERSION`：当前库版本与目标宿主版本。
-- `SpwHooks.Point<T>`：可供调用方自定义扩展点位。
+| 接口 | 用途 |
+| --- | --- |
+| `SpwHooks(loader)` | 创建不使用磁盘缓存的解析器 |
+| `SpwHooks(loader, cache)` | 为支持持久化的解析器启用点位缓存 |
+| `resolve(point)` | 解析 `SpwHooks.Point<T>`，返回对应类型的结果 |
+| `SpwHooks.Point<T>` | 定义自有解析点位；使用对象身份作为内存缓存键 |
+| `HostEvent` | 按完整 JVM 签名定位已定义的宿主事件方法 |
+| `Members.method(...)`、`Members.field(...)` | 按类名、成员名及 JVM 描述符精确解析方法或字段 |
+| `SpwHooks.VERSION`、`SpwHooks.HOST_VERSION` | 获取 Helper 版本和目标宿主版本 |
 
-### `HostEvent` 与 `Members`
-
-- `HostEvent`：枚举常用宿主控制与变更事件的完整 JVM 签名，调用 `HostEvent.<name>.resolve(loader)` 返回已开启可访问性的 `Method`。
-- `Members`：按内部类名、方法/字段名与 JVM 描述符解析 `Method` 或 `Field`（不初始化目标类）。
-
-## 统一持久化点位缓存（`HookPointCache`）
-
-`HookPointCache` 用于缓存耗时的宿主字节码扫描与点位解析结果（仅保存描述符与条目路径，不缓存 `ClassLoader`、宿主对象或 `HookHandle`）。
-
-### 创建方式
-
-- `HookPointCache.at(file: Path)`：在调用方指定路径维护单个缓存文件（适合复用插件自己的缓存目录）。
-- `HookPointCache.forPlugin(pluginId: String)`：在系统用户缓存目录下的 `spw-hook-helper/<pluginId>/hook-points.properties` 中为每个插件独立存储。
-- `HookPointCache.disabled()`：禁用持久化缓存（默认行为）。
-
-### 绑定与失效恢复规则
-
-- **绑定条件**：每份缓存文件绑定宿主归档真实文件的 SHA-256、文件大小、修改时间、`SpwHooks.VERSION` 与点位标识（`pointId`）；目录形式的未打包类路径不会写入磁盘。
-- **原子写入与单文件隔离**：写入时先创建同目录临时文件再原子替换目标文件，并附带完整内容校验和；宿主或 Helper 升级后覆盖同一文件，不会无限积累旧缓存，各插件之间无运行时共享依赖。
-- **自动恢复**：文件损坏、校验失败、版本不匹配或字段非法时自动回退为缓存未命中。若已缓存的点位在实际反射解析或 Hook 注册阶段失败，调用 `cache.invalidate(pointId)` 后重新扫描即可恢复：
+`SpwHooks.resolve` 仅缓存成功的解析结果，失败时抛出 `ReflectiveOperationException`，异常包含版本和点位名称。独立的字节码扫描接口还可能抛出结构校验异常或 I/O 异常。
 
 ```kotlin
-val host = WorkshopApi.instance.javaClass
-val identity = cache.identityOf(host)
-val cached = identity?.let { cache.read(it, HostUiDiscovery.POINT_ID, HostUiDiscovery.CACHE_CODEC) }
-val targets = cached ?: HostUiDiscovery.discover(HostBytecodeIndex.read(host)).also { fresh ->
-    if (identity != null) cache.write(identity, HostUiDiscovery.POINT_ID, HostUiDiscovery.CACHE_CODEC, fresh)
-}
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.HostEvent
+import io.github.gaboron.spwhooks.SpwHooks
+
+private val hooks = SpwHooks(WorkshopApi::class.java.classLoader)
+
+fun pauseMethod() = HostEvent.pause.resolve(hooks.loader())
 ```
 
-## 宿主能力清单
+这段代码仅返回宿主暂停方法的反射对象，不会控制播放，也不会注册 Hook。
 
-| 能力 | 入口类 / 对象 | 适配内容 | 持久化缓存支持 |
-| --- | --- | --- | --- |
-| 播放服务 | `SpwHooks`、`playback.PlayerControls`、`playback.Transport`、`playback.PlaybackWindow` | Controller、Service 单例与字段、播放暂停、切歌、定位、模式、倍速、音量、窗口与桌面歌词 | 简单反射（仅内存） |
-| 命令与事件 | `HostEvent`、`Members` | 播放、队列、设备、设置、导航、搜索与曲库变更的完整 JVM 签名 | 简单反射（仅内存） |
-| 播放状态 | `playback.PlaybackProgress`、`playback.PlaybackSpeed`、`playback.VolumeBindings`、`playback.PlaybackState`、`playback.PlaybackSettings`、`playback.OutputState`、`playback.AudioSource` | 播放进度与状态流、配置、音源、设备与输出格式、实时会话角色 | 简单反射（仅内存） |
-| 媒体与封面 | `SpwHooks`、`playback.ArtworkBindings`、`navigation.StateTargets` | 媒体字段、进度与封面状态流、引用计数位图、封面更新与尺寸变更 | 简单反射（仅内存） |
-| 系统媒体 | `playback.MediaSession`、`playback.MediaDisplay`、`playback.SessionBindings` | JMTC 同步任务、元数据、播放状态、时间线、执行器与 SMTC 适配器 | 简单反射（仅内存） |
-| 队列 | `QueueLayout`、`queue.QueueCommands`、`queue.HostQueueSelection`、`queue.PlaybackModes`、`playback.QueueInsertion`、`playback.TogetherBindings` | 原始与随机顺序、双索引、槽位与重复曲目、插入、选曲与会话命令 | 简单反射（仅内存） |
-| 歌词 | `lyrics.NativeLyricsTarget`、`lyrics.PlayerLyrics`、`lyrics.HostPlaybackClock`、`lyrics.ObjectGraphProbe`、`lyrics.SpwPlaybackLyricsReloader` | 原生歌词调用点（需 ASM）、歌词文档、行起止时间、播放时钟与重新加载 | `NativeLyricsTarget.discover(host, cache)`（`POINT_ID = "lyrics.nativeTarget.index"`） |
-| 曲库 | `library.LibraryRefresh`、`library.LibraryIndexTargets`、`library.TrackRows`、`library.PlaylistRows` | 扫描状态、分组索引、列表与网格状态、曲目、回放增益、歌单及成员 | 简单反射 / 局部类解析 |
-| 音频 | `AudioHooks`、`audio.DecoderBindings`、`audio.CurrentSource`、`audio.MixTargets`、`audio.AudioImportTargets`、`audio.NebulaAccess`、`audio.PlayerVolume` | BASS 文件流与解码器、混音生命周期（`MixTargets` 需 ASM）、导入与标签、设备及音量 | `AudioHooks.FILE_DECODER` 支持 `SpwHooks(loader, cache)` |
-| 导航与菜单 | `DesktopHooks`、`navigation.HostBytecodeIndex`、`navigation.HostUiDiscovery`、`navigation.HostPlayerMenuDiscovery`、`navigation.DesktopDiscovery`、`navigation.EntryBindings`、`navigation.PageTargets`、`navigation.NativeNavigation`、`navigation.PageNavigation`、`navigation.WindowSettings`、`navigation.MenuBindings`、`navigation.TrackFields`、`navigation.ModeTargets` | 页面栈、路由、导航提供器、窗口动作、播放菜单构造、曲目字段与模式控件 | `DesktopHooks.*` 支持 `SpwHooks(loader, cache)`；`HostUiDiscovery.CACHE_CODEC` 与 `HostPlayerMenuDiscovery.CACHE_CODEC` |
-| Compose 页面 | `compose.DesktopUi`、`compose.Site`、`compose.NativePlayerTarget`、`compose.HostPlayerTarget`、`compose.SidebarSymbols`、`compose.SidebarRoute`、`compose.SidebarBindings`、`compose.LayoutNodes` | 桌面区域扫描、播放器层（`NativePlayerTarget` 需 ASM）、展开状态、侧栏行与节点 | `DesktopUi(host, section, cache)`、`NativePlayerTarget.discover(host, cache)`、`HostPlayerTarget.discover(host, cache)` |
-| Compose 控件 | `compose.PlayerBarTargets`、`compose.QueuePopup`、`compose.ProgressTargets`、`compose.SeekTargets`、`compose.VolumeTargets`、`compose.PopupGlass`、`compose.PlayerPopups` | 播放栏、队列弹窗、进度拖动、歌词预览、音量与设备弹窗、歌词子菜单与底部面板 | 通过 `DesktopUi` 使用 |
+## 点位缓存
 
-## 调用约定与安全边界
+`HookPointCache` 针对需要扫描宿主字节码的点位。它只保存方法、字段等描述符或扫描索引，不保存宿主实例、类加载器及 Hook 句柄。
 
-- **唯一性校验**：普通方法按完整签名或唯一结构定位，Compose 入口同时校验调用方类，防止误替换其他界面的同名组件。发现缺失、歧义或访问受限时立即报错。
-- **权限与生命周期**：调用方应在注册 Hook 前检查宿主权限（如 `PluginPermission.CLASS_TRANSFORM`），在功能边界捕获反射/链接异常，失败时回滚已注册句柄并保留宿主原行为。
-- **线程与性能**：字节码扫描应在插件初始化或后台线程执行一次，不要在渲染帧、动画回调或音频回调中触发扫描。
+### 创建与使用
+
+| 接口 | 用途 |
+| --- | --- |
+| `HookPointCache.forPlugin(pluginId)` | 按插件 ID 使用独立缓存文件 |
+| `HookPointCache.at(file)` | 使用插件自行指定的缓存文件路径 |
+| `HookPointCache.disabled()` | 禁用持久化缓存 |
+| `identityOf(host)` / `identityOf(archive)` | 从宿主类或归档路径获取缓存身份 |
+| `read(identity, pointId, codec)`、`write(...)` | 读取或写入指定点位 |
+| `resolve(host, pointId, codec, loader)` | 优先读取缓存，未命中则运行传入的解析函数 |
+| `invalidate(pointId)`、`clear()` | 使单个点位或整个缓存失效 |
+
+建议每个插件持有一个缓存实例，并复用于所有支持缓存的扫描入口。同一缓存文件不应由多个独立实例或进程同时写入。
+
+```kotlin
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.compose.HostPlayerTarget
+
+private val cache = HookPointCache.forPlugin("your-plugin-id")
+
+fun discoverPlayerTarget(): HostPlayerTarget =
+    HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
+```
+
+默认文件为：
+
+- Windows：`%LOCALAPPDATA%/spw-hook-helper/<pluginId>/hook-points.properties`
+- 其他系统：`$XDG_CACHE_HOME/spw-hook-helper/<pluginId>/hook-points.properties`，未设置时使用 `~/.cache`
+
+插件也可通过 `at(Path)` 将缓存放入自己的数据目录。
+
+### 缓存有效性与恢复
+
+1. 首次解析时扫描宿主，成功后保存点位；以后优先读取缓存。
+2. 缓存绑定宿主归档的 SHA-256、文件大小、修改时间、Helper 版本及点位标识。宿主或 Helper 变化、文件校验失败、描述符无法解码时，重新解析。
+3. 文件采用临时文件与替换方式保存，在支持原子移动的文件系统上原子替换；缓存使用固定文件，不为每次升级单独保留旧版本。
+4. 非归档形式的类路径不使用持久化缓存；要求宿主 JAR 的扫描器仍需要可读取的 JAR。
+
+缓存命中不代表 Hook 已成功安装。若点位在实际绑定或注册阶段失效，应关闭本次已注册的句柄、使对应缓存失效，再重新定位并尝试一次；仍不成功则仅禁用受影响功能。不应将权限不足当作点位失效重复扫描。
+
+```kotlin
+cache.invalidate(HostPlayerTarget.POINT_ID)
+val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
+```
+
+若通过 `SpwHooks.resolve` 取得的点位已进入内存缓存，重试前还应创建新的 `SpwHooks` 实例，避免继续使用旧的内存结果。
+
+### 支持持久化缓存的入口
+
+| 入口 | 接入方式 |
+| --- | --- |
+| `DesktopHooks.NAVIGATION`、`DesktopHooks.PLAYER_MENU` | 使用 `SpwHooks(loader, cache)` |
+| `AudioHooks.FILE_DECODER` | 使用 `SpwHooks(loader, cache)` |
+| `lyrics.NativeLyricsTarget` | `discover(cache = cache)`，或传入宿主 `File` |
+| `compose.NativePlayerTarget` | `discover(hostFile, cache)` |
+| `compose.HostPlayerTarget` | `discover(hostClass, cache)` 或 `discover(archivePath, cache)` |
+| `compose.DesktopUi` | `DesktopUi(hostClass, section, cache)` |
+| `navigation.HostUiDiscovery`、`navigation.HostPlayerMenuDiscovery` | 使用各自的 `POINT_ID` 与 `CACHE_CODEC` |
+
+其他辅助接口未必提供持久化缓存。不要在每个渲染帧或音频回调中重新创建扫描器。
+
+## 能力索引
+
+### 播放与媒体状态
+
+| 入口（`playback` 包） | 主要用途 |
+| --- | --- |
+| `PlayerControls`、`Transport`、`PlaybackWindow`、`LyricsPanel` | 播放控制、窗口和桌面歌词 |
+| `PlaybackProgress`、`PlaybackSpeed`、`VolumeBindings` | 播放进度、倍速与音量 |
+| `PlaybackState`、`PlaybackSettings`、`OutputState`、`AudioSource` | 播放状态、配置、音源与输出设备 |
+| `ArtworkBindings` | 封面状态、引用计数位图和尺寸更新 |
+| `MediaSession`、`MediaDisplay`、`SessionBindings` | 系统媒体会话、元数据及时间线 |
+| `QueueInsertion`、`TogetherBindings` | 队列插入与一起听会话 |
+
+根包的 `SpwHooks` 还提供播放控制器、服务字段、媒体 ID、路径、标题、歌手及歌词时钟等常用反射点位。命令及事件方法统一见 [HostEvent.java](src/main/java/io/github/gaboron/spwhooks/HostEvent.java)。
+
+### 队列与曲库
+
+| 入口 | 主要用途 |
+| --- | --- |
+| `QueueLayout` | 原始与随机队列、索引及槽位结构 |
+| `queue.QueueCommands`、`queue.HostQueueSelection`、`queue.PlaybackModes` | 队列命令、选曲与播放模式 |
+| `library.LibraryRefresh`、`library.LibraryIndexTargets` | 曲库刷新、分类索引、列表及网格状态 |
+| `library.TrackRows`、`library.PlaylistRows` | 曲目、回放增益、歌单及成员 |
+
+### 歌词与音频
+
+| 入口 | 主要用途 |
+| --- | --- |
+| `lyrics.NativeLyricsTarget` | 原生歌词调用点及调用方 |
+| `lyrics.PlayerLyrics`、`lyrics.TimedLyricLine` | 播放歌词及行起止时间 |
+| `lyrics.HostPlaybackClock`、`lyrics.SpwPlaybackLyricsReloader` | 播放时钟与歌词重载 |
+| `lyrics.ObjectGraphProbe` | 宿主对象结构探测 |
+| `AudioHooks`、`audio.DecoderBindings`、`audio.CurrentSource` | BASS 文件流、解码器与当前音源 |
+| `audio.MixTargets`、`audio.AudioImportTargets` | 混音生命周期、导入与标签 |
+| `audio.NebulaAccess`、`audio.PlayerVolume` | 宿主音频元数据接口与音量 |
+
+原生歌词入口、播放器入口与混音扫描依赖 OW2 ASM。
+
+### 导航与菜单
+
+| 入口 | 主要用途 |
+| --- | --- |
+| `DesktopHooks`、`navigation.HostBytecodeIndex` | 桌面入口与宿主字节码索引 |
+| `navigation.HostUiDiscovery`、`navigation.HostPlayerMenuDiscovery`、`navigation.DesktopDiscovery` | 桌面结构与播放器菜单发现 |
+| `navigation.EntryBindings`、`navigation.PageTargets`、`navigation.StateTargets` | 页面入口、导航状态及结构 |
+| `navigation.NativeNavigation`、`navigation.PageNavigation`、`navigation.Screen` | 宿主导航与页面路由 |
+| `navigation.WindowSettings`、`navigation.MenuBindings`、`navigation.TrackFields`、`navigation.ModeTargets`、`navigation.PlaybackModes` | 窗口动作、菜单、曲目字段及模式控件 |
+
+### Compose 界面
+
+| 入口（`compose` 包） | 主要用途 |
+| --- | --- |
+| `DesktopUi`、`Site` | 界面字节码、方法和调用方 |
+| `NativePlayerTarget`、`HostPlayerTarget` | 播放器层与展开状态 |
+| `SidebarSymbols`、`SidebarRoute`、`SidebarBindings`、`LayoutNodes` | 侧栏入口、路由、样式与布局节点 |
+| `PlayerBarTargets`、`ProgressTargets`、`SeekTargets`、`VolumeTargets` | 播放栏、进度及音量控件 |
+| `QueuePopup`、`PopupGlass`、`lyricsSubmenu()`、`playerSheetSite()` | 队列及播放器弹窗、歌词子菜单 |
+
+上述为能力入口索引，具体签名与参数以对应标签中的源码为准。
+
+## 使用约定
+
+- 优先使用 Workshop API 提供的正式接口；仅在缺少正式入口时使用 Helper 解析宿主内部结构。
+- 注册 Hook 前检查权限（例如 `PluginPermission.CLASS_TRANSFORM`）。Helper 不负责申请权限、调用业务回调或维护注册句柄。
+- 对照签名和调用方确认目标，无法可靠定位时拒绝 Hook，不选取不明确的候选。
+- 在插件初始化或后台线程完成解析，停用时释放注册句柄和插件持有的解析对象。
+- 宿主版本对应的 Helper 标签与插件 Gradle 依赖版本应一致。CI 中将 Helper 按标签检出至 `.spw-helper`，本地构建仍可直接使用相邻源码检出。
+
+## 验证与排查
+
+- `gradle build --no-daemon`：运行库内置点位与缓存校验。
+- `gradle build --no-daemon "-PspwArchive=C:\path\to\spw-host.jar"`：额外验证指定宿主归档的签名与结构；不代替宿主内实际 Hook 注册测试。
+- 构建时找不到 Helper：确认源码检出位置或本地 Maven 版本、`hookVersion` 与检出标签一致。
+- Hook 定位失败：核对实际宿主构建、权限及异常中的点位标识。可按上文清理相关缓存并重试。
+- 插件包内找不到类：检查 `.spmod` 的 `classes/io/github/gaboron/spwhooks/` 与 `classes/META-INF/spw-hook-helper.kotlin_module` 是否存在。
