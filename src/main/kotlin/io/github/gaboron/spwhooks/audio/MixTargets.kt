@@ -1,5 +1,8 @@
 package io.github.gaboron.spwhooks.audio
 
+import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.HostArchiveScan
+import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget
 import org.objectweb.asm.AnnotationVisitor
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
@@ -9,15 +12,118 @@ import org.objectweb.asm.Type
 import java.io.File
 import java.lang.reflect.Method
 import java.util.jar.JarFile
-import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget
 
 object MixTargets {
+    const val POINT_ID = "audio.mixTargets.index"
+
+    private data class MixIndex(
+        val controller: String,
+        val engine: String,
+        val prepared: String,
+        val active: String,
+    )
+
+    private val INDEX_CODEC = object : HookPointCache.Codec<MixIndex> {
+        override fun encode(value: MixIndex, out: MutableMap<String, String>) {
+            out["controller"] = value.controller
+            out["engine"] = value.engine
+            out["prepared"] = value.prepared
+            out["active"] = value.active
+        }
+
+        override fun decode(input: Map<String, String>): MixIndex {
+            fun readInternal(key: String): String = HookPointCache.requireValue(input, key).also { name ->
+                require(!name.endsWith(".class") && name.length <= 1024 && name.none(Char::isWhitespace)) {
+                    "Invalid cached mix class: $key"
+                }
+            }
+            val index = MixIndex(
+                readInternal("controller"),
+                readInternal("engine"),
+                readInternal("prepared"),
+                readInternal("active"),
+            )
+            require(setOf(index.controller, index.engine, index.prepared, index.active).size == 4) {
+                "Duplicate cached mix index"
+            }
+            return index
+        }
+    }
+
     fun archive(loader: ClassLoader) = NativeLyricsTarget.hostArchive(loader.loadClass("com.xuncorp.pisces.PiscesPlayer"))
 
-    fun resolve(host: File, loader: ClassLoader): ResolvedMix {
-        val player = Class.forName("com.xuncorp.pisces.PiscesPlayer", false, loader)
-        val media = Class.forName("com.xuncorp.pisces.PiscesMediaItem", false, loader)
-        return discover(host, loader, player, media)
+    @JvmStatic
+    fun scanTarget(loader: ClassLoader): HostArchiveScan.Target<ResolvedMix> = object : HostArchiveScan.Target<ResolvedMix> {
+        override fun pointId(): String = POINT_ID
+        override fun markers(): List<String> = markers
+        override fun prefilters(): List<String> = listOf("Automix")
+
+        override fun readCached(
+            jar: HostArchiveScan.JarAccess,
+            cache: HookPointCache,
+            identity: HookPointCache.HostIdentity,
+        ): ResolvedMix? {
+            val index = cache.read(identity, POINT_ID, INDEX_CODEC) ?: return null
+            return runCatching { resolveIndexed(jar.open(), index, loader) }.getOrNull().also {
+                if (it == null) cache.invalidate(POINT_ID)
+            }
+        }
+
+        override fun openCollector(): HostArchiveScan.Collector<ResolvedMix> =
+            object : HostArchiveScan.Collector<ResolvedMix> {
+                private val controllers = mutableListOf<Pair<String, ByteArray>>()
+                private val engines = mutableListOf<String>()
+                private val prepareds = mutableListOf<Pair<String, ByteArray>>()
+                private val actives = mutableListOf<Pair<String, ByteArray>>()
+
+                override fun accept(entryName: String, classBytes: ByteArray, latin1Pool: String) {
+                    val metadata = readKotlinMetadata(classBytes)
+                    val internal = entryName.removeSuffix(".class")
+                    when (metadata.firstOrNull()) {
+                        CONTROLLER_DESC -> if (isControllerMetadata(metadata)) controllers += internal to classBytes
+                        ENGINE_DESC -> if (isEngineMetadata(metadata)) engines += internal
+                        PREPARED_DESC -> if (isPreparedMetadata(metadata)) prepareds += internal to classBytes
+                        ACTIVE_DESC -> if (isActiveMetadata(metadata)) actives += internal to classBytes
+                    }
+                }
+
+                override fun finish(
+                    jar: JarFile,
+                    cache: HookPointCache,
+                    identity: HookPointCache.HostIdentity?,
+                ): ResolvedMix {
+                    val (controllerInternal, controllerBytes) = controllers.singleOrNull()
+                        ?: error("无法唯一确认宿主 AutomixController（找到 ${controllers.size} 个）")
+                    val engineInternal = engines.singleOrNull()
+                        ?: error("无法唯一确认宿主 AutomixExecutionEngine（找到 ${engines.size} 个）")
+                    val (preparedInternal, preparedBytes) = prepareds.singleOrNull()
+                        ?: error("无法唯一确认宿主 PreparedAutomix（找到 ${prepareds.size} 个）")
+                    val (activeInternal, activeBytes) = actives.singleOrNull()
+                        ?: error("无法唯一确认宿主 ActiveAutomix（找到 ${actives.size} 个）")
+                    val resolved = resolveMatched(
+                        jar, loader,
+                        controllerInternal, controllerBytes,
+                        engineInternal,
+                        preparedInternal, preparedBytes,
+                        activeInternal, activeBytes,
+                    )
+                    if (identity != null) {
+                        cache.write(
+                            identity,
+                            POINT_ID,
+                            INDEX_CODEC,
+                            MixIndex(controllerInternal, engineInternal, preparedInternal, activeInternal),
+                        )
+                    }
+                    return resolved
+                }
+            }
+    }
+
+    @JvmOverloads
+    fun resolve(host: File, loader: ClassLoader, cache: HookPointCache = HookPointCache.disabled()): ResolvedMix {
+        require(host.isFile) { "宿主代码不是可读取的 JAR，无法定位混音入口" }
+        return HostArchiveScan.resolve(host, cache, scanTarget(loader))
     }
 
     data class ResolvedMix(
@@ -45,88 +151,101 @@ object MixTargets {
     private const val PISCES_PLAYER = "com/xuncorp/pisces/PiscesPlayer"
     private val markers = listOf("AutomixController", "AutomixExecutionEngine", "PreparedAutomix", "ActiveAutomix")
 
-    private fun discover(host: File, loader: ClassLoader, player: Class<*>, media: Class<*>): ResolvedMix {
-        require(host.isFile) { "宿主代码不是可读取的 JAR，无法定位混音入口" }
-        return JarFile(host).use { jar ->
-            val controllers = mutableListOf<Pair<String, ByteArray>>()
-            val engines = mutableListOf<String>()
-            val prepareds = mutableListOf<Pair<String, ByteArray>>()
-            val actives = mutableListOf<Pair<String, ByteArray>>()
-            for (entry in jar.entries()) {
-                if (Thread.currentThread().isInterrupted) throw InterruptedException("Mix hook discovery interrupted")
-                if (!entry.name.endsWith(".class")) continue
-                val bytes = jar.getInputStream(entry).use { it.readBytes() }
-                val pool = String(bytes, Charsets.ISO_8859_1)
-                if (markers.none { it in pool }) continue
-                val metadata = readKotlinMetadata(bytes)
-                when (metadata.firstOrNull()) {
-                    CONTROLLER_DESC -> if (listOf("notifyAutomixLoaded", "finishActiveAutomix", "cancelAutomix").all(metadata::contains))
-                        controllers += entry.name.removeSuffix(".class") to bytes
-                    ENGINE_DESC -> if ("onPresentationHandoff" in metadata)
-                        engines += entry.name.removeSuffix(".class")
-                    PREPARED_DESC -> if (listOf("outgoingItem", "incomingItem", "transitionDurationMs").all(metadata::contains))
-                        prepareds += entry.name.removeSuffix(".class") to bytes
-                    ACTIVE_DESC -> if (listOf("incomingStream", "loadedNotified").all(metadata::contains))
-                        actives += entry.name.removeSuffix(".class") to bytes
-                }
-            }
-            val (controllerInternal, controllerBytes) = controllers.singleOrNull()
-                ?: error("无法唯一确认宿主 AutomixController（找到 ${controllers.size} 个）")
-            val engineInternal = engines.singleOrNull()
-                ?: error("无法唯一确认宿主 AutomixExecutionEngine（找到 ${engines.size} 个）")
-            val (preparedInternal, preparedBytes) = prepareds.singleOrNull()
-                ?: error("无法唯一确认宿主 PreparedAutomix（找到 ${prepareds.size} 个）")
-            val (activeInternal, activeBytes) = actives.singleOrNull()
-                ?: error("无法唯一确认宿主 ActiveAutomix（找到 ${actives.size} 个）")
+    private fun isControllerMetadata(metadata: List<String>) =
+        metadata.firstOrNull() == CONTROLLER_DESC &&
+            listOf("notifyAutomixLoaded", "finishActiveAutomix", "cancelAutomix").all(metadata::contains)
 
-            val controller = Class.forName(controllerInternal.replace('/', '.'), false, loader)
-            val engine = Class.forName(engineInternal.replace('/', '.'), false, loader)
-            val prepared = Class.forName(preparedInternal.replace('/', '.'), false, loader)
-            val active = Class.forName(activeInternal.replace('/', '.'), false, loader)
+    private fun isEngineMetadata(metadata: List<String>) =
+        metadata.firstOrNull() == ENGINE_DESC && "onPresentationHandoff" in metadata
 
-            val mediaGetters = constructorFieldGetters(prepared, preparedBytes, Type.getDescriptor(media))
-            require(mediaGetters.size == 2) { "PreparedAutomix 曲目字段数量异常：${mediaGetters.size}" }
-            val handoffInterface = active.interfaces.single()
-            val handoffLongNames = handoffInterface.methods
-                .filter { it.parameterCount == 0 && it.returnType == Long::class.javaPrimitiveType }
-                .map { it.name }.toSet()
-            val durationGetters = constructorFieldGetters(prepared, preparedBytes, "J")
-                .filter { it.name !in handoffLongNames }
-            require(durationGetters.size == 1) { "PreparedAutomix 时长字段数量异常：${durationGetters.size}" }
+    private fun isPreparedMetadata(metadata: List<String>) =
+        metadata.firstOrNull() == PREPARED_DESC &&
+            listOf("outgoingItem", "incomingItem", "transitionDurationMs").all(metadata::contains)
 
-            val streamType = handoffInterface.methods
-                .map { it.returnType }.filter { !it.isPrimitive }.distinct().single()
-            val streamGetters = constructorFieldGetters(active, activeBytes, Type.getDescriptor(streamType))
-            require(streamGetters.size == 2) { "ActiveAutomix 音频流字段数量异常：${streamGetters.size}" }
-            val incomingStream = handoffInterface.getMethod(streamGetters[1].name)
+    private fun isActiveMetadata(metadata: List<String>) =
+        metadata.firstOrNull() == ACTIVE_DESC &&
+            listOf("incomingStream", "loadedNotified").all(metadata::contains)
 
-            val playerField = controller.declaredFields.single { player.isAssignableFrom(it.type) }
-                .apply { check(trySetAccessible()) }
-            val preparedField = controller.declaredFields.single { it.type == prepared }
-                .apply { check(trySetAccessible()) }
-            val activeField = controller.declaredFields.single { it.type == active }
-                .apply { check(trySetAccessible()) }
-
-            val start = engine.declaredMethods.single { method ->
-                method.returnType == Void.TYPE && method.parameterCount == 5 &&
-                    method.parameterTypes[0] == prepared && !method.parameterTypes[1].isPrimitive &&
-                    method.parameterTypes[2] == Float::class.javaPrimitiveType &&
-                    method.parameterTypes[3] == Function0::class.java &&
-                    method.parameterTypes[4] == Function0::class.java
-            }
-            val (handoff, finish, cancel) = resolveControllerMethods(
-                controller, controllerInternal, controllerBytes, activeInternal, active,
-                preparedField.name, activeField.name,
-            )
-            val id = constructorFieldGetters(media, "Ljava/lang/String;").first()
-                .also { require(it.returnType == String::class.java) }
-            val (position, playing) = resolvePlayerMethods(jar, player)
-
-            ResolvedMix(
-                controller, mediaGetters[0], mediaGetters[1], incomingStream, durationGetters.single(),
-                id, position, playing, playerField, preparedField, activeField, start, handoff, finish, cancel,
-            )
+    private fun resolveIndexed(jar: JarFile, index: MixIndex, loader: ClassLoader): ResolvedMix {
+        fun readEntry(internal: String, check: (List<String>) -> Boolean): ByteArray {
+            val entry = requireNotNull(jar.getJarEntry("$internal.class")) { "混音缓存类不存在：$internal" }
+            val bytes = jar.getInputStream(entry).use { it.readBytes() }
+            require(check(readKotlinMetadata(bytes))) { "混音缓存元数据校验失败：$internal" }
+            return bytes
         }
+        val controllerBytes = readEntry(index.controller, ::isControllerMetadata)
+        readEntry(index.engine, ::isEngineMetadata)
+        val preparedBytes = readEntry(index.prepared, ::isPreparedMetadata)
+        val activeBytes = readEntry(index.active, ::isActiveMetadata)
+        return resolveMatched(
+            jar, loader,
+            index.controller, controllerBytes,
+            index.engine,
+            index.prepared, preparedBytes,
+            index.active, activeBytes,
+        )
+    }
+
+    private fun resolveMatched(
+        jar: JarFile,
+        loader: ClassLoader,
+        controllerInternal: String,
+        controllerBytes: ByteArray,
+        engineInternal: String,
+        preparedInternal: String,
+        preparedBytes: ByteArray,
+        activeInternal: String,
+        activeBytes: ByteArray,
+    ): ResolvedMix {
+        val player = Class.forName("com.xuncorp.pisces.PiscesPlayer", false, loader)
+        val media = Class.forName("com.xuncorp.pisces.PiscesMediaItem", false, loader)
+        val controller = Class.forName(controllerInternal.replace('/', '.'), false, loader)
+        val engine = Class.forName(engineInternal.replace('/', '.'), false, loader)
+        val prepared = Class.forName(preparedInternal.replace('/', '.'), false, loader)
+        val active = Class.forName(activeInternal.replace('/', '.'), false, loader)
+
+        val mediaGetters = constructorFieldGetters(prepared, preparedBytes, Type.getDescriptor(media))
+        require(mediaGetters.size == 2) { "PreparedAutomix 曲目字段数量异常：${mediaGetters.size}" }
+        val handoffInterface = active.interfaces.single()
+        val handoffLongNames = handoffInterface.methods
+            .filter { it.parameterCount == 0 && it.returnType == Long::class.javaPrimitiveType }
+            .map { it.name }.toSet()
+        val durationGetters = constructorFieldGetters(prepared, preparedBytes, "J")
+            .filter { it.name !in handoffLongNames }
+        require(durationGetters.size == 1) { "PreparedAutomix 时长字段数量异常：${durationGetters.size}" }
+
+        val streamType = handoffInterface.methods
+            .map { it.returnType }.filter { !it.isPrimitive }.distinct().single()
+        val streamGetters = constructorFieldGetters(active, activeBytes, Type.getDescriptor(streamType))
+        require(streamGetters.size == 2) { "ActiveAutomix 音频流字段数量异常：${streamGetters.size}" }
+        val incomingStream = handoffInterface.getMethod(streamGetters[1].name)
+
+        val playerField = controller.declaredFields.single { player.isAssignableFrom(it.type) }
+            .apply { check(trySetAccessible()) }
+        val preparedField = controller.declaredFields.single { it.type == prepared }
+            .apply { check(trySetAccessible()) }
+        val activeField = controller.declaredFields.single { it.type == active }
+            .apply { check(trySetAccessible()) }
+
+        val start = engine.declaredMethods.single { method ->
+            method.returnType == Void.TYPE && method.parameterCount == 5 &&
+                method.parameterTypes[0] == prepared && !method.parameterTypes[1].isPrimitive &&
+                method.parameterTypes[2] == Float::class.javaPrimitiveType &&
+                method.parameterTypes[3] == Function0::class.java &&
+                method.parameterTypes[4] == Function0::class.java
+        }
+        val (handoff, finish, cancel) = resolveControllerMethods(
+            controller, controllerInternal, controllerBytes, activeInternal, active,
+            preparedField.name, activeField.name,
+        )
+        val id = constructorFieldGetters(media, "Ljava/lang/String;").first()
+            .also { require(it.returnType == String::class.java) }
+        val (position, playing) = resolvePlayerMethods(jar, player)
+
+        return ResolvedMix(
+            controller, mediaGetters[0], mediaGetters[1], incomingStream, durationGetters.single(),
+            id, position, playing, playerField, preparedField, activeField, start, handoff, finish, cancel,
+        )
     }
 
     private fun readKotlinMetadata(bytes: ByteArray): List<String> {

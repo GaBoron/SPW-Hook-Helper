@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.compose
 
 import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.HostArchiveScan
 import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget
 
 import com.xuncorp.spw.workshop.api.WorkshopApi
@@ -192,30 +193,47 @@ data class NativePlayerTarget(
         private val captionThemeFlag =
             Member("com/moriafly/salt/ui/window/SaltWindowProperties", "getCaptionButtonIsDarkTheme", "()Z")
 
+        private val prefilters = listOf("com.xuncorp.voxzen.ui.", "com.moriafly.salt.ui.")
+
+        @JvmStatic
+        fun scanTarget(): HostArchiveScan.Target<NativePlayerTarget> = object : HostArchiveScan.Target<NativePlayerTarget> {
+            override fun pointId(): String = POINT_ID
+            override fun markers(): List<String> = markers
+            override fun prefilters(): List<String> = prefilters
+
+            override fun readCached(
+                jar: HostArchiveScan.JarAccess,
+                cache: HookPointCache,
+                identity: HookPointCache.HostIdentity,
+            ): NativePlayerTarget? = cache.read(identity, POINT_ID, CACHE_CODEC)
+
+            override fun openCollector(): HostArchiveScan.Collector<NativePlayerTarget> =
+                object : HostArchiveScan.Collector<NativePlayerTarget> {
+                    private val bodies = mutableListOf<Body>()
+
+                    override fun accept(entryName: String, classBytes: ByteArray, latin1Pool: String) {
+                        bodies += read(classBytes)
+                    }
+
+                    override fun finish(
+                        jar: JarFile,
+                        cache: HookPointCache,
+                        identity: HookPointCache.HostIdentity?,
+                    ): NativePlayerTarget {
+                        val resolved = resolveBodies(jar, bodies)
+                        if (identity != null) cache.write(identity, POINT_ID, CACHE_CODEC, resolved)
+                        return resolved
+                    }
+                }
+        }
+
         @JvmOverloads
         fun discover(
             host: File = NativeLyricsTarget.hostArchive(WorkshopApi::class.java),
             cache: HookPointCache = HookPointCache.disabled(),
-        ): NativePlayerTarget {
-            val identity = cache.identityOf(host.toPath())
-            if (identity != null) {
-                cache.read(identity, POINT_ID, CACHE_CODEC)?.let { return it }
-            }
-            val resolved = discoverUncached(host)
-            if (identity != null) cache.write(identity, POINT_ID, CACHE_CODEC, resolved)
-            return resolved
-        }
+        ): NativePlayerTarget = HostArchiveScan.resolve(host, cache, scanTarget())
 
-        private fun discoverUncached(host: File): NativePlayerTarget =
-            JarFile(host).use { jar ->
-                val bodies = mutableListOf<Body>()
-                for (entry in jar.entries()) {
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Player discovery interrupted")
-                    if (!entry.name.endsWith(".class")) continue
-                    val bytes = jar.getInputStream(entry).use { it.readBytes() }
-                    val pool = String(bytes, Charsets.ISO_8859_1)
-                    if (markers.any { it in pool }) bodies += read(bytes)
-                }
+        private fun resolveBodies(jar: JarFile, bodies: List<Body>): NativePlayerTarget {
                 val page = bodies.filter { body -> body.markers.any { it.startsWith(PAGE) } }.singleOrNull()
                     ?: error("无法唯一确认播放页面入口")
                 val args = Type.getArgumentTypes(page.member.descriptor)
@@ -317,13 +335,13 @@ data class NativePlayerTarget(
                     body.calls.any { it.target == bottom } && body.calls.any { it.target == progress } }) {
                     "播放页滑动进度来源已改变"
                 }
-                NativePlayerTarget(page.member, caller.member.owner, theme.member, listOf(
+                return NativePlayerTarget(page.member, caller.member.owner, theme.member, listOf(
                     Chrome(coverContent, cover.member.owner),
                     Chrome(theme.member, mini.member.owner),
                 ), glassEnabled, glassSite.member, local, expanded, bottom, progress, moreMenu(jar, bodies),
                     pointerSetting(bodies, surface), windowPlayerMount(bodies, glass, glassSite),
                     captionThemeCallers(bodies, theme.member, local, expanded), fullscreenCaption(bodies))
-            }
+        }
 
         private fun captionThemeCallers(bodies: List<Body>, theme: Member, sheetLocal: Member,
             expanded: Member): List<Member> {

@@ -90,8 +90,10 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 | --- | --- |
 | `DesktopHooks.NAVIGATION`、`DesktopHooks.PLAYER_MENU` | 使用 `SpwHooks(loader, cache)` |
 | `AudioHooks.FILE_DECODER` | 使用 `SpwHooks(loader, cache)` |
-| `lyrics.NativeLyricsTarget` | `discover(cache = cache)`，或传入宿主 `File` |
-| `compose.NativePlayerTarget` | `discover(hostFile, cache)` |
+| `lyrics.NativeLyricsTarget` | `discover(cache = cache)`，或传入宿主 `File`；支持通过 `scanTarget()` 参与 `HostArchiveScan` |
+| `compose.NativePlayerTarget` | `discover(hostFile, cache)`；支持通过 `scanTarget()` 参与 `HostArchiveScan` |
+| `audio.MixTargets` | `resolve(hostFile, loader, cache)`；支持通过 `scanTarget(loader)` 参与 `HostArchiveScan` |
+| `HostArchiveScan` | 对同一宿主归档合并多个未命中缓存的扫描点位，单次遍历 JAR 并隔离各点位失败 |
 | `compose.HostPlayerTarget` | `discover(hostClass, cache)` 或 `discover(archivePath, cache)` |
 | `compose.DesktopUi` | `DesktopUi(hostClass, section, cache)` |
 | `navigation.HostUiDiscovery`、`navigation.HostPlayerMenuDiscovery` | 使用各自的 `POINT_ID` 与 `CACHE_CODEC` |

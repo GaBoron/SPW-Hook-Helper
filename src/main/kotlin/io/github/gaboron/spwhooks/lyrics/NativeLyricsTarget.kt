@@ -2,13 +2,10 @@ package io.github.gaboron.spwhooks.lyrics
 
 import com.xuncorp.spw.workshop.api.WorkshopApi
 import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.HostArchiveScan
 import org.objectweb.asm.*
 import java.io.File
 import java.net.JarURLConnection
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.attribute.FileTime
 import java.util.jar.JarFile
 
 /** Resolves original source trace markers after obfuscation; refuses missing/ambiguous call sites. */
@@ -37,6 +34,46 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
             }
         }
 
+        @JvmStatic
+        fun scanTarget(): HostArchiveScan.Target<NativeLyricsTarget> = object : HostArchiveScan.Target<NativeLyricsTarget> {
+            override fun pointId(): String = POINT_ID
+            override fun markers(): List<String> = listOf(PLAYER_MARKER, CONTAINER_MARKER)
+            override fun prefilters(): List<String> = listOf("com.xuncorp.")
+
+            override fun readCached(
+                jar: HostArchiveScan.JarAccess,
+                cache: HookPointCache,
+                identity: HookPointCache.HostIdentity,
+            ): NativeLyricsTarget? {
+                val index = cache.read(identity, POINT_ID, INDEX_CODEC) ?: return null
+                return runCatching { resolve(jar.open(), index) }.getOrNull().also {
+                    if (it == null) cache.invalidate(POINT_ID)
+                }
+            }
+
+            override fun openCollector(): HostArchiveScan.Collector<NativeLyricsTarget> =
+                object : HostArchiveScan.Collector<NativeLyricsTarget> {
+                    private val players = mutableListOf<String>()
+                    private val containers = mutableListOf<String>()
+
+                    override fun accept(entryName: String, classBytes: ByteArray, latin1Pool: String) {
+                        if (PLAYER_MARKER in latin1Pool) players += entryName
+                        if (CONTAINER_MARKER in latin1Pool) containers += entryName
+                    }
+
+                    override fun finish(
+                        jar: JarFile,
+                        cache: HookPointCache,
+                        identity: HookPointCache.HostIdentity?,
+                    ): NativeLyricsTarget {
+                        val index = SourceIndex(players.toList(), containers.toList())
+                        val target = resolve(jar, index)
+                        if (identity != null) cache.write(identity, POINT_ID, INDEX_CODEC, index)
+                        return target
+                    }
+                }
+        }
+
         @JvmOverloads
         @Synchronized
         fun discover(
@@ -44,42 +81,7 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
             cache: HookPointCache = HookPointCache.disabled(),
         ): NativeLyricsTarget {
             require(host.isFile) { "宿主代码不是可读取的 JAR，无法确认原生歌词入口" }
-            val path = host.toPath()
-            val before = revision(path)
-            val identity = cache.identityOf(path)
-            return JarFile(host).use { jar ->
-                val cached = identity?.let { id ->
-                    cache.read(id, POINT_ID, INDEX_CODEC)?.let { index ->
-                        runCatching { resolve(jar, index) }.getOrNull().also {
-                            if (it == null) cache.invalidate(POINT_ID)
-                        }
-                    }
-                }
-                if (cached != null) {
-                    check(revision(path) == before) { "宿主代码在定位期间发生变化，请重新启用插件" }
-                    return@use cached
-                }
-                val index = scan(jar)
-                val target = resolve(jar, index)
-                check(revision(path) == before) { "宿主代码在定位期间发生变化，请重新启用插件" }
-                if (identity != null) cache.write(identity, POINT_ID, INDEX_CODEC, index)
-                target
-            }
-        }
-
-        private fun scan(jar: JarFile): SourceIndex {
-            val players = mutableListOf<String>()
-            val containers = mutableListOf<String>()
-            for (entry in jar.entries()) {
-                if (Thread.currentThread().isInterrupted) throw InterruptedException("Host archive scan interrupted")
-                if (!entry.name.endsWith(".class")) continue
-                val bytes = jar.getInputStream(entry).use { it.readBytes() }
-                // Search the complete archive for stable source markers, never guessed class names.
-                val strings = String(bytes, Charsets.ISO_8859_1)
-                if (PLAYER_MARKER in strings) players += entry.name
-                if (CONTAINER_MARKER in strings) containers += entry.name
-            }
-            return SourceIndex(players, containers)
+            return HostArchiveScan.resolve(host, cache, scanTarget())
         }
 
         private fun resolve(jar: JarFile, index: SourceIndex): NativeLyricsTarget {
@@ -151,11 +153,6 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
                     "宿主歌词时钟参数顺序发生变化，无法安全绑定播放进度"
                 }
             }
-        }
-
-        private data class ArchiveRevision(val size: Long, val modified: FileTime, val fileKey: Any?)
-        private fun revision(path: Path): ArchiveRevision = Files.readAttributes(path, BasicFileAttributes::class.java).let {
-            ArchiveRevision(it.size(), it.lastModifiedTime(), it.fileKey())
         }
 
         fun hostArchive(type: Class<*>): File {
