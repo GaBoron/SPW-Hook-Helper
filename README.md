@@ -1,6 +1,6 @@
 # SPW Hook Helper
 
-[![v1.21.0-dev25-r2](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v1.21.0-dev25-r2) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](#接入方式) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
+[![v1.21.0-dev25-r3](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v1.21.0-dev25-r3) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](#接入方式) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
 
 面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
@@ -30,7 +30,7 @@ Helper 不负责注册业务 Hook、管理插件生命周期或申请宿主权�
 在插件仓库根目录执行下列命令，将所需版本检出到 `.spw-helper`：
 
 ```powershell
-git clone --depth 1 --branch v1.21.0-dev25-r2 https://github.com/GaBoron/SPW-Hook-Helper.git .spw-helper
+git clone --depth 1 --branch v1.21.0-dev25-r3 https://github.com/GaBoron/SPW-Hook-Helper.git .spw-helper
 ```
 
 将 `.spw-helper/` 加入插件的 `.gitignore`。也可以把 Helper 仓库放在插件仓库的同级目录，命名为 `SPW Hook Helper`，便于同时开发。
@@ -54,7 +54,7 @@ if (hooks != null) {
 在 `build.gradle.kts` 中声明依赖，并将 Helper 嵌入现有 `plugin` 打包任务：
 
 ```kotlin
-val hookVersion = "1.21.0-dev25-r2"
+val hookVersion = "1.21.0-dev25-r3"
 val embeddedHooks = configurations.create("embeddedHooks") {
     isCanBeConsumed = false
     isTransitive = false
@@ -106,7 +106,7 @@ gradle build --no-daemon
 
 如不使用复合构建，可以执行 `gradle publishToMavenLocal --no-daemon`，供插件从本地 Maven 仓库解析依赖。GitHub Release 仅提供源码版本标签与更新说明，不提供预编译 JAR 或远程 Maven 包。
 
-版本格式为 `<宿主版本>-<Workshop API>-r<修订号>`。例如 `1.21.0-dev25-r2` 表示针对 SPW 1.21.0 / dev25 的第二次修订；Git 标签为 `v1.21.0-dev25-r2`。构建及 CI 应锁定相同标签与依赖版本。
+版本格式为 `<宿主版本>-<Workshop API>-r<修订号>`。例如 `1.21.0-dev25-r3` 表示针对 SPW 1.21.0 / dev25 的第三次修订；Git 标签为 `v1.21.0-dev25-r3`。构建及 CI 应锁定相同标签与依赖版本。
 
 宿主实现发生变化后，需使用对应版本的 Helper。版本一致不代表宿主内部结构一定兼容，点位无法唯一定位时，Helper 会拒绝绑定。
 
