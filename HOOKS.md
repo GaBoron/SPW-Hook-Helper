@@ -134,6 +134,7 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 | `lyrics.ObjectGraphProbe` | 宿主对象结构探测 |
 | `AudioHooks`、`audio.DecoderBindings`、`audio.CurrentSource` | BASS 文件流、解码器与当前音源 |
 | `audio.MixTargets`、`audio.AudioImportTargets` | 混音生命周期、导入与标签 |
+| `audio.ReplayGainBindings` | 从 applyReplayGain 主线程回调唯一定位播放器增益方法，校验音量平衡开关和当前音源，按 dB 提交或恢复宿主增益 |
 | `audio.NebulaAccess`、`audio.PlayerVolume` | 宿主音频元数据接口与音量 |
 
 原生歌词入口、播放器入口与混音扫描依赖 OW2 ASM。

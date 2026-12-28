@@ -22,15 +22,25 @@ public class Verify {
                 if (!expected.getMessage().contains("ambiguous")) throw expected;
             }
         }
-        if (!Boolean.parseBoolean(args[1])) {
+        if (args[1].isEmpty()) {
             System.out.println("No -PspwArchive supplied, skipping SPW checks");
             return;
         }
+        // Keep real player classes out of the synthetic fixtures' parent loader.
+        var archive = java.nio.file.Path.of(args[1]).toUri().toURL();
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{archive}, hooks.loader())) {
+            verifyHost(new SpwHooks(loader));
+        }
+    }
+
+    private static void verifyHost(SpwHooks hooks) throws Exception {
         for (var point : List.of(PLAYBACK, SERVICE_FIELD, SPEED, CHANGE_SPEED, CHANGE_VOLUME,
                 QUEUE_FLOW, CHANGE_MODE, ENTRY_KEY, TITLE, ARTIST, LYRICS_CLOCK,
                 AudioHooks.FILE_STREAM, AudioHooks.FILE_DECODER, AudioHooks.SOURCE,
                 DesktopHooks.NAVIGATION, DesktopHooks.PLAYER_MENU))
             System.out.println(hooks.resolve(point));
+        var balance = new io.github.gaboron.spwhooks.audio.ReplayGainBindings(hooks.loader());
+        System.out.println(balance.getApplied() + " -> " + balance.getGain());
         for (var event : HostEvent.values()) event.resolve(hooks.loader());
         System.out.println("Verified " + HostEvent.values().length + " host events");
         var withoutHints = new SpwHooks(new ClassLoader(hooks.loader()) {

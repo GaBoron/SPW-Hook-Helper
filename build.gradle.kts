@@ -46,8 +46,9 @@ val verifyPoints = tasks.register<JavaExec>("verifyPoints") {
     dependsOn(tasks.testClasses)
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("io.github.gaboron.spwhooks.Verify")
-    providers.gradleProperty("spwArchive").orNull?.let { classpath += files(it) }
-    args(project.version, providers.gradleProperty("spwArchive").isPresent)
+    val archive = providers.gradleProperty("spwArchive").orNull?.let { file(it) }
+    archive?.let { inputs.file(it) }
+    args(project.version, archive?.absolutePath.orEmpty())
 }
 // The suite has a main entry point and needs no test framework.
 tasks.test {
