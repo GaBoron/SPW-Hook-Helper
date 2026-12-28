@@ -25,36 +25,36 @@ Helper 不负责注册业务 Hook、管理插件生命周期或申请宿主权�
 
 需要 JDK 25、Gradle 9+ 和已配置 Workshop API 的 SPW 插件工程。
 
-### 1. 获取源码
+### 1. 声明版本
 
-在插件仓库根目录执行下列命令，将所需版本检出到 `.spw-helper`：
+在插件的根目录 `gradle.properties` 中锁定所需的 Helper 版本：
 
-```powershell
-git clone --depth 1 --branch v1.21.0-dev25-r4 https://github.com/GaBoron/SPW-Hook-Helper.git .spw-helper
+```properties
+spwHookHelperVersion=1.21.0-dev25-r4
 ```
-
-将 `.spw-helper/` 加入插件的 `.gitignore`。也可以把 Helper 仓库放在插件仓库的同级目录，命名为 `SPW Hook Helper`，便于同时开发。
 
 ### 2. 配置 Gradle
 
-在插件的 `settings.gradle.kts` 中加入：
+在插件 `settings.gradle.kts` 的 `dependencyResolutionManagement.repositories` 中加入：
 
 ```kotlin
-val hooks = listOf(file(".spw-helper"), file("../SPW Hook Helper"))
-    .firstOrNull { it.resolve("settings.gradle.kts").isFile }
-if (hooks != null) {
-    includeBuild(hooks)
-} else {
-    dependencyResolutionManagement.repositories.mavenLocal {
-        content { includeModule("io.github.gaboron", "spw-hook-helper") }
+exclusiveContent {
+    forRepository {
+        ivy("https://github.com/GaBoron/SPW-Hook-Helper/releases/download") {
+            patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
+            metadataSources { artifact() }
+        }
     }
+    filter { includeModule("io.github.gaboron", "spw-hook-helper") }
 }
 ```
+
+Gradle 将从对应 GitHub Release 获取 `spw-hook-helper-<版本>.jar`，并使用标准依赖缓存。联合开发时可用 `includeBuild` 显式替换为本地 Helper 源码；正式构建与 CI 使用已发布的 JAR。
 
 在 `build.gradle.kts` 中声明依赖，并将 Helper 嵌入现有 `plugin` 打包任务：
 
 ```kotlin
-val hookVersion = "1.21.0-dev25-r4"
+val hookVersion = providers.gradleProperty("spwHookHelperVersion").get()
 val embeddedHooks = configurations.create("embeddedHooks") {
     isCanBeConsumed = false
     isTransitive = false
@@ -104,7 +104,7 @@ fun readTitle(mediaItem: Any): String? =
 gradle build --no-daemon
 ```
 
-如不使用复合构建，可以执行 `gradle publishToMavenLocal --no-daemon`，供插件从本地 Maven 仓库解析依赖。GitHub Release 仅提供源码版本标签与更新说明，不提供预编译 JAR 或远程 Maven 包。
+GitHub Release 随对应 Git 标签分发预编译二进制 `spw-hook-helper-<版本>.jar`。发行时使用该标签的源码执行 `gradle jar --no-daemon`，核验类、Kotlin 模块元数据和许可声明后上传 `build/libs/` 中的二进制 JAR。下游无需重新编译或手动发布到本地 Maven。
 
 版本格式为 `<宿主版本>-<Workshop API>-r<修订号>`。例如 `1.21.0-dev25-r4` 表示针对 SPW 1.21.0 / dev25 的第四次修订；Git 标签为 `v1.21.0-dev25-r4`。构建及 CI 应锁定相同标签与依赖版本。
 
