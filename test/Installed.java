@@ -94,7 +94,7 @@ public final class Installed {
             URL classes = new java.net.URI("jar:" + artifact.toUri() + "!/classes/").toURL();
             try (var loader = new URLClassLoader(new URL[]{classes}, host)) {
                 var version = loader.loadClass(root + "SpwHooks").getField("VERSION").get(null);
-                if (!"1.21.0-dev25-r3".equals(version) || loader.loadClass(root + "SpwHooks").getClassLoader() != loader) throw new AssertionError(artifact + ": " + version);
+                if (!"1.21.0-dev25-r4".equals(version) || loader.loadClass(root + "SpwHooks").getClassLoader() != loader) throw new AssertionError(artifact + ": " + version);
                 checkLayout(loader);
                 remap(classes, host);
                 switch (plugin) {
