@@ -112,5 +112,3 @@ if (!isRelease && !localHelper.isNullOrBlank()) {
 - `classes/META-INF/spw-hook-helper.kotlin_module`：Kotlin 模块元数据。
 
 再在 SPW 中启用插件，检查插件所使用的宿主能力与业务功能。宿主版本是验证基准，实际可用能力取决于解析结果。
-
-继续阅读：[定位原理与兼容性](resolution.md) · [缓存与批量扫描](cache.md) · [开发与验证](development.md)。

@@ -52,6 +52,31 @@ export default withMermaid(defineConfig({
     search: {
       provider: 'local',
       options: {
+        detailedView: true,
+        miniSearch: {
+          options: {
+            // Match Chinese phrases inside continuous prose, not just at word starts.
+            tokenize(text: string, fieldName?: string) {
+              const tokens: string[] = []
+              for (const word of text.match(/\p{Script=Han}+|[a-zA-Z0-9_]+/gu) ?? []) {
+                if (/^\p{Script=Han}/u.test(word)) {
+                  const chars = Array.from(word)
+                  if (fieldName || chars.length === 1) tokens.push(...chars)
+                  for (let i = 0; i + 1 < chars.length; i++) {
+                    tokens.push(chars[i] + chars[i + 1])
+                  }
+                } else {
+                  tokens.push(word)
+                  if (fieldName) {
+                    tokens.push(...word.split(/_|(?<=[a-z0-9])(?=[A-Z])/).filter(part => part && part !== word))
+                  }
+                }
+              }
+              return tokens
+            },
+          },
+          searchOptions: { combineWith: 'AND', fuzzy: 0, prefix: true },
+        },
         locales: {
           root: {
             translations: {
