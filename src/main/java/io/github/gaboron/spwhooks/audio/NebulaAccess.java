@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.audio;
 
 import java.lang.reflect.*;
+import io.github.gaboron.spwhooks.*;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -18,19 +19,22 @@ public abstract class NebulaAccess {
 
     protected NebulaAccess(ClassLoader loader) throws ReflectiveOperationException {
         loader.loadClass("com.xuncorp.voxzen.tag.DesktopNebulaKt").getMethod("getDesktopNebula").invoke(null);
-        readLibraryEntry = loader.loadClass("com.xuncorp.nebula.Nebula").getMethod("\u0529", String.class);
+        var nebula = loader.loadClass("com.xuncorp.nebula.Nebula");
+        readLibraryEntry = SpwHooks.unique(nebula.getDeclaredMethods(), m ->
+                Modifier.isPublic(m.getModifiers()) && Modifier.isStatic(m.getModifiers())
+                && m.getParameterCount() == 1 && m.getParameterTypes()[0] == String.class
+                && HostSymbols.hasType(m.getReturnType(), "Lcom/xuncorp/nebula/LibraryEntry;"), "library entry");
         var entryType = readLibraryEntry.getReturnType();
-        entryFields = entryType.getMethod("\u037f");
-        entryAudio = entryType.getMethod("\u0528");
+        entryFields = ModelFields.getter(entryType, "fields", Map.class);
+        entryAudio = SpwHooks.unique(entryType.getMethods(), m -> !Modifier.isStatic(m.getModifiers())
+                && m.getParameterCount() == 0 && HostSymbols.hasType(m.getReturnType(),
+                "Lcom/xuncorp/nebula/AudioInfo;"), "audio info");
         var audioType = entryAudio.getReturnType();
-        sampleRate = audioType.getMethod("\u037f");
-        bitsPerSample = audioType.getMethod("\u0528");
-        bitrate = audioType.getMethod("\u052a");
-        channels = audioType.getDeclaredField("\u0528");
-        codec = audioType.getDeclaredField("\u052d");
-        if (!channels.trySetAccessible() || !codec.trySetAccessible()) {
-            throw new IllegalAccessException("Nebula AudioInfo fields");
-        }
+        sampleRate = ModelFields.getter(audioType, "sampleRate", int.class);
+        bitsPerSample = ModelFields.getter(audioType, "bitsPerSample", int.class);
+        bitrate = ModelFields.getter(audioType, "bitrate", long.class);
+        channels = ModelFields.field(audioType, "channels", int.class);
+        codec = ModelFields.field(audioType, "codec", String.class);
         Object decoder = null;
         Method decode = null;
         try {

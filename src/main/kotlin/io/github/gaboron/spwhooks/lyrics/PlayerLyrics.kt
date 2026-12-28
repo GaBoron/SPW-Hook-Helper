@@ -23,12 +23,10 @@ object PlayerLyrics {
     private val sourceId = contentType.getMethod("getSourceId")
     private val document = contentType.getMethod("getDocument")
 
-    // SPW renames these getters between builds. Probe with distinct constructor arguments.
-    private val itemType = loader.loadClass("com.xuncorp.pisces.PiscesMediaItem")
-    private val sample = itemType.constructors.single().newInstance("source", "title", "artist", "", "", "")
-    private val mediaId = stringGetter(sample, "source")
-    private val mediaTitle by lazy { stringGetter(sample, "title") }
-    private val mediaArtist by lazy { stringGetter(sample, "artist") }
+    private val hooks = SpwHooks(loader)
+    private val mediaId by lazy { hooks.resolve(SpwHooks.MEDIA_ID) }
+    private val mediaTitle by lazy { hooks.resolve(SpwHooks.TITLE) }
+    private val mediaArtist by lazy { hooks.resolve(SpwHooks.ARTIST) }
     private fun stringGetter(instance: Any, expected: String) = instance.javaClass.declaredMethods.single {
         !Modifier.isStatic(it.modifiers) &&
             it.parameterCount == 0 &&

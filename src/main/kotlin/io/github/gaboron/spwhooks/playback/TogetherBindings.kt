@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.playback
 
-import io.github.gaboron.spwhooks.audio.constructorFieldGetters
+import io.github.gaboron.spwhooks.Members
+import io.github.gaboron.spwhooks.ModelFields
 
 open class TogetherBindings(private val loader: ClassLoader) {
     private fun service(name: String) = Class.forName("com.xuncorp.voxzen.service.$name", false, loader)
@@ -23,18 +24,14 @@ open class TogetherBindings(private val loader: ClassLoader) {
 
     protected val monitor = service("PlaybackMonitor")
     protected val instance = monitor.getField("INSTANCE").get(null)
-    protected val playback = monitor.getMethod("getCurrentRemotePlayback\$Voxzen_composeApp")
+    protected val playback = Members.internal(monitor, "getCurrentRemotePlayback", loader.loadClass(monitor.name + "\$RemotePlayback"))
     protected val media = playback.returnType.getMethod("getMediaItem")
     protected val progress = playback.returnType.getMethod("getProgress")
     protected val playing = playback.returnType.getMethod("isPlaying")
     protected val buffering = playback.returnType.getMethod("isBuffering")
     protected val speed = playback.returnType.getMethod("getSpeed")
-    protected val id = constructorFieldGetters(media.returnType, "Ljava/lang/String;")
-        .also { require(it.size == 6) { "PiscesMediaItem 字段数量异常：${it.size}" } }
-        .first()
-    protected val position = constructorFieldGetters(progress.returnType, "J")
-        .also { require(it.size == 2) { "PiscesMediaController.Progress 字段数量异常：${it.size}" } }
-        .first()
+    protected val id = ModelFields.getter(media.returnType, "id", String::class.java)
+    protected val position = ModelFields.getter(progress.returnType, "position", Long::class.java)
 
     fun listening() = (role.invoke(owner) as? Enum<*>)?.name == "SteamListener"
 

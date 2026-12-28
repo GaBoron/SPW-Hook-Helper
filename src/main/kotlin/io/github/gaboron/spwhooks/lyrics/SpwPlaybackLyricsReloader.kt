@@ -37,20 +37,9 @@ class SpwPlaybackLyricsReloader(
             field.trySetAccessible()
             field.get(service)
         }.getOrNull() ?: return false
-        val method = loader.javaClass.methods.singleOrNull { candidate ->
-            !Modifier.isStatic(candidate.modifiers) && candidate.name == "reload" &&
-                candidate.parameterTypes.contentEquals(arrayOf(String::class.java)) &&
-                candidate.returnType == Void.TYPE
-        } ?: return false
         val prepared = runCatching {
-            val lock = loader.javaClass.getDeclaredField("lock").let { field ->
-                check(field.trySetAccessible())
-                checkNotNull(field.get(loader))
-            }
-            val generation = loader.javaClass.getDeclaredField("generation").also { field ->
-                check(field.type == Long::class.javaPrimitiveType && field.trySetAccessible())
-            }
-            PreparedInvocation(loader, method, lock, generation)
+            val target = LyricsReloadTarget(loader.javaClass)
+            PreparedInvocation(loader, target.reload, checkNotNull(target.lock.get(loader)), target.generation)
         }.getOrNull() ?: return false
         cached = prepared
         return invokeReload(prepared, mediaId)

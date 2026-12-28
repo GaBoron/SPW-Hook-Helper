@@ -1,10 +1,9 @@
 package io.github.gaboron.spwhooks;
 
-import java.lang.classfile.ClassFile;
+import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.reflect.*;
-import java.net.JarURLConnection;
 import java.util.*;
 
 import static io.github.gaboron.spwhooks.SpwHooks.*;
@@ -27,6 +26,14 @@ public final class AudioHooks {
         @Override public String decode(Map<String, String> in) { return HookPointCache.requireValue(in, "value"); }
     };
 
+    private static boolean decoder(MethodModel method, Method factory) {
+        var owner = factory.getDeclaringClass().getName().replace('.', '/');
+        return method.code().isPresent() && HostSymbols.code(method).stream()
+                .anyMatch(op -> op instanceof InvokeInstruction call && call.opcode() == Opcode.INVOKESTATIC
+                        && call.owner().asInternalName().equals(owner) && call.name().equalsString(factory.getName())
+                        && call.type().equalsString(Members.descriptor(factory)));
+    }
+
     public static final Point<String> FILE_DECODER = new Point<>("bass.decoder", host -> {
         var factory = host.resolve(FILE_STREAM);
         var cache = host.cache();
@@ -35,60 +42,51 @@ public final class AudioHooks {
             var cached = cache.read(identity, FILE_DECODER_POINT, STRING_CODEC);
             if (cached != null) {
                 try {
-                    host.loader().loadClass(cached);
+                    var methods = HostSymbols.methods(host.loader().loadClass(cached));
+                    if (methods.stream().filter(m -> decoder(m, factory)).count() != 1)
+                        throw new NoSuchMethodException(cached);
                     return cached;
-                } catch (ClassNotFoundException | LinkageError ignored) {
+                } catch (Exception | LinkageError ignored) {
                     cache.invalidate(FILE_DECODER_POINT);
                 }
             }
         }
-        var owner = factory.getDeclaringClass().getName().replace('.', '/');
-        var resource = Objects.requireNonNull(host.loader().getResource(owner + ".class"));
-        var connection = (JarURLConnection) resource.openConnection();
-        connection.setUseCaches(false);
-        var matches = new ArrayList<String>();
-        try (var jar = connection.getJarFile()) {
-            for (var entry : Collections.list(jar.entries())) {
-                var path = entry.getName();
-                if (!path.startsWith("com/xuncorp/pisces/bass/impl/") || !path.endsWith(".class")) continue;
-                try (var stream = jar.getInputStream(entry)) {
-                    var model = ClassFile.of().parse(stream.readAllBytes());
-                    boolean callsFactory = model.methods().stream().flatMap(m -> m.code().stream())
-                            .flatMap(code -> code.elementList().stream())
-                            .anyMatch(op -> op instanceof InvokeInstruction call && call.opcode() == Opcode.INVOKESTATIC
-                                    && call.owner().asInternalName().equals(owner)
-                                    && call.name().equalsString(factory.getName())
-                                    && call.type().equalsString("(Ljava/lang/String;JJI)I"));
-                    if (callsFactory) matches.add(model.thisClass().asInternalName().replace('/', '.'));
-                }
-            }
-        }
-        if (matches.size() != 1) throw new NoSuchMethodException("BASS decoder matches: " + matches.size());
-        var resolved = matches.getFirst();
+        var candidates = HostSymbols.candidates(factory.getDeclaringClass(), HostSymbols.Role.DECODER);
+        var body = unique(candidates.stream().flatMap(model -> model.methods().stream()).toArray(MethodModel[]::new),
+                m -> decoder(m, factory), "BASS decoder");
+        var resolved = body.parent().orElseThrow().thisClass().asInternalName().replace('/', '.');
+        host.loader().loadClass(resolved);
         if (identity != null) cache.write(identity, FILE_DECODER_POINT, STRING_CODEC, resolved);
         return resolved;
     });
 
     public record Source(Method player, Field active, Field decoded, Method handle, Method track, Method media) {}
 
-    // The active and decoded channels can have the same type. Keep the verified mapping for this build.
     public static final Point<Source> SOURCE = new Point<>("bass.activeSource", host -> {
         var player = host.resolve(SERVICE_FIELD).getType().getMethod("getPlayer");
-        var bass = host.loader().loadClass("com.xuncorp.pisces.\u0529").asSubclass(player.getReturnType());
-        var active = field(bass, "\u052f");
-        var decoded = field(active.getType(), "\u052e");
-        var handle = decoded.getType().getMethod("\u037f");
-        var track = active.getType().getMethod("\u058f");
-        var media = track.getReturnType().getMethod("\u037f");
-        if (handle.getReturnType() != int.class || media.getReturnType() != host.loader().loadClass(MEDIA))
-            throw new NoSuchMethodException("Incompatible playback source");
+        var bass = HostSymbols.original(host.loader(), HostSymbols.Role.BASS).asSubclass(player.getReturnType());
+        var active = channel(bass, "FileTempoStream");
+        var decoded = channel(active.getType(), "FileStream");
+        var channels = new ArrayList<Class<?>>();
+        for (Class<?> type = decoded.getType(); type != null; type = type.getSuperclass()) channels.add(type);
+        var channel = unique(channels.toArray(Class<?>[]::new),
+                type -> HostSymbols.hasType(type, "Lcom/xuncorp/pisces/bass/channel/Channel;"), "BASS channel");
+        var handles = ModelFields.constructorFields(channel, "I");
+        if (handles.size() != 1) throw new NoSuchFieldException("stream handles: " + handles.size());
+        var handle = ModelFields.getter(handles.getFirst());
+        var track = unique(active.getType().getMethods(), m -> !Modifier.isStatic(m.getModifiers())
+                && m.getParameterCount() == 0 && HostSymbols.hasType(m.getReturnType(),
+                "Lcom/xuncorp/pisces/PiscesPlaybackSource;"), "playback source");
+        var item = host.loader().loadClass(MEDIA);
+        var media = unique(track.getReturnType().getMethods(), m -> !Modifier.isStatic(m.getModifiers())
+                && m.getParameterCount() == 0 && m.getReturnType() == item, "source media");
         return new Source(player, active, decoded, handle, track, media);
     });
 
-    private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
-        var field = type.getDeclaredField(name);
-        if (Modifier.isStatic(field.getModifiers()) || !field.trySetAccessible())
-            throw new IllegalAccessException(field.toString());
+    private static Field channel(Class<?> type, String role) throws ReflectiveOperationException {
+        var field = unique(type.getDeclaredFields(), f -> !Modifier.isStatic(f.getModifiers())
+                && HostSymbols.hasType(f.getType(), "Lcom/xuncorp/pisces/bass/channel/" + role + ";"), role);
+        if (!field.trySetAccessible()) throw new IllegalAccessException(field.toString());
         return field;
     }
 }

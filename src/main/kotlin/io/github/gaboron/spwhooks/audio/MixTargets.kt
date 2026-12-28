@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.audio
 
 import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.ModelFields
 import io.github.gaboron.spwhooks.HostArchiveScan
 import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget
 import org.objectweb.asm.AnnotationVisitor
@@ -168,10 +169,12 @@ object MixTargets {
 
     private fun isPreparedMetadata(metadata: List<String>) =
         metadata.firstOrNull() == PREPARED_DESC &&
+            metadata.indexOf("outgoingItem") < metadata.indexOf("incomingItem") &&
             listOf("outgoingItem", "incomingItem", "transitionDurationMs").all(metadata::contains)
 
     private fun isActiveMetadata(metadata: List<String>) =
         metadata.firstOrNull() == ACTIVE_DESC &&
+            metadata.indexOf("outgoingStream") in 0 until metadata.indexOf("incomingStream") &&
             listOf("incomingStream", "loadedNotified").all(metadata::contains)
 
     private fun resolveIndexed(jar: JarFile, index: MixIndex, loader: ClassLoader): ResolvedMix {
@@ -214,7 +217,10 @@ object MixTargets {
 
         val mediaGetters = constructorFieldGetters(prepared, preparedBytes, Type.getDescriptor(media))
         require(mediaGetters.size == 2) { "PreparedAutomix 曲目字段数量异常：${mediaGetters.size}" }
-        val handoffInterface = active.interfaces.single()
+        val handoffInterface = active.interfaces.single { contract ->
+            contract.methods.any { it.parameterCount == 0 && it.returnType == Long::class.java } &&
+                contract.methods.any { it.parameterCount == 0 && !it.returnType.isPrimitive }
+        }
         val handoffLongNames = handoffInterface.methods
             .filter { it.parameterCount == 0 && it.returnType == Long::class.javaPrimitiveType }
             .map { it.name }.toSet()
@@ -227,6 +233,7 @@ object MixTargets {
         val streamGetters = constructorFieldGetters(active, activeBytes, Type.getDescriptor(streamType))
         require(streamGetters.size == 2) { "ActiveAutomix 音频流字段数量异常：${streamGetters.size}" }
         val incomingStream = handoffInterface.getMethod(streamGetters[1].name)
+        require(incomingStream.returnType == streamType)
 
         val playerField = controller.declaredFields.single { player.isAssignableFrom(it.type) }
             .apply { check(trySetAccessible()) }
@@ -246,8 +253,7 @@ object MixTargets {
             controller, controllerInternal, controllerBytes, activeInternal, active,
             preparedField.name, activeField.name,
         )
-        val id = constructorFieldGetters(media, "Ljava/lang/String;").first()
-            .also { require(it.returnType == String::class.java) }
+        val id = ModelFields.getter(media, "id", String::class.java)
         val (position, playing) = resolvePlayerMethods(jar, player)
 
         return ResolvedMix(
@@ -343,7 +349,7 @@ object MixTargets {
             override fun visitMethod(
                 access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?,
             ): MethodVisitor? {
-                val isClock = name.startsWith("lyricsClock")
+                val isClock = access and Opcodes.ACC_STATIC != 0 && descriptor == "(L$PLAYBACK_SERVICE;)J"
                 val isApplyPlaying = name == "applyPlaying"
                 if (!isClock && !isApplyPlaying) return null
                 return object : MethodVisitor(Opcodes.ASM9) {
@@ -359,51 +365,11 @@ object MixTargets {
     }
 }
 
-/** Resolves public zero-arg getters in the exact order their fields are assigned by the primary constructor. */
-internal fun constructorFieldGetters(type: Class<*>, fieldDescriptor: String): List<Method> {
-    val path = "/${Type.getInternalName(type)}.class"
-    val bytes = checkNotNull(type.getResourceAsStream(path)) { "无法读取类字节码：${type.name}" }.use { it.readBytes() }
-    return constructorFieldGetters(type, bytes, fieldDescriptor)
-}
+/** Bind each getter to a direct constructor argument, independent of assignment order. */
+internal fun constructorFieldGetters(type: Class<*>, fieldDescriptor: String): List<Method> =
+    ModelFields.constructorFields(type, fieldDescriptor).map(ModelFields::getter)
 
 internal fun constructorFieldGetters(type: Class<*>, bytes: ByteArray, fieldDescriptor: String): List<Method> {
-    val owner = Type.getInternalName(type)
-    val ctorFields = mutableListOf<List<String>>()
-    val getters = mutableMapOf<String, String>()
-    val getterDesc = "()$fieldDescriptor"
-    ClassReader(bytes).accept(object : ClassVisitor(Opcodes.ASM9) {
-        override fun visitMethod(
-            access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?,
-        ): MethodVisitor? = when {
-            name == "<init>" -> {
-                val fields = mutableListOf<String>()
-                object : MethodVisitor(Opcodes.ASM9) {
-                    override fun visitFieldInsn(op: Int, o: String, f: String, d: String) {
-                        if (op == Opcodes.PUTFIELD && o == owner && d == fieldDescriptor && f !in fields) fields += f
-                    }
-                    override fun visitEnd() {
-                        if (fields.isNotEmpty()) ctorFields += fields
-                    }
-                }
-            }
-            access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC) == Opcodes.ACC_PUBLIC && descriptor == getterDesc -> {
-                var field: String? = null
-                var count = 0
-                object : MethodVisitor(Opcodes.ASM9) {
-                    override fun visitFieldInsn(op: Int, o: String, f: String, d: String) {
-                        if (op == Opcodes.GETFIELD && o == owner && d == fieldDescriptor) {
-                            field = f
-                            count++
-                        }
-                    }
-                    override fun visitEnd() {
-                        if (count == 1) field?.let { getters.putIfAbsent(it, name) }
-                    }
-                }
-            }
-            else -> null
-        }
-    }, ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
-    val ordered = ctorFields.maxByOrNull { it.size } ?: emptyList()
-    return ordered.map { field -> type.getMethod(getters.getValue(field)) }
+    require(ClassReader(bytes).className == Type.getInternalName(type))
+    return constructorFieldGetters(type, fieldDescriptor)
 }

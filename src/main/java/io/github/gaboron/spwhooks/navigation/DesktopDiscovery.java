@@ -38,7 +38,7 @@ public final class DesktopDiscovery {
 
     public static List<Site> discoverPlayerMenu(HostBytecodeIndex index) {
         var target = one(index.methods().stream().filter(b -> b.strings().stream().anyMatch(s ->
-            s.startsWith("com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout (PlayerMoreMenuFlyout.kt:")))
+            s.startsWith("com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout (")))
             .map(Body::method).toList(), "player file menu");
         var signature = target.type();
         if (signature.parameterCount() != 3 || !signature.parameterType(1).descriptorString().equals("Landroidx/compose/runtime/Composer;")
@@ -90,14 +90,14 @@ public final class DesktopDiscovery {
     }
 
     private static SidebarTargets discoverSidebar(HostBytecodeIndex index) {
-        var success = marked(index, "com.xuncorp.voxzen.ui.main.sidebar.Success (Sidebar.kt:");
+        var success = marked(index, "com.xuncorp.voxzen.ui.main.sidebar.Success (");
         var list = one(success.calls().stream().filter(call ->
             call.owner().equals("androidx/compose/foundation/lazy/LazyDslKt") && call.name().equals("LazyColumn"))
             .distinct().toList(), "sidebar lazy list");
         var calls = index.methods().stream().filter(body -> body.method().owner().equals(success.method().owner()))
             .flatMap(body -> body.calls().stream()).filter(list::equals).count();
         if (calls != 1) throw new IllegalStateException("Sidebar lazy list call site is ambiguous");
-        var layout = marked(index, "com.xuncorp.voxzen.ui.main.sidebar.SidebarItemLayout (SidebarItemLayout.kt:").method();
+        var layout = marked(index, "com.xuncorp.voxzen.ui.main.sidebar.SidebarItemLayout (").method();
         var signature = layout.type();
         if (signature.parameterCount() != 11 || !signature.parameterType(0).descriptorString().equals("Ljava/lang/String;") ||
             !signature.parameterType(7).descriptorString().equals("Lkotlin/jvm/functions/Function3;"))

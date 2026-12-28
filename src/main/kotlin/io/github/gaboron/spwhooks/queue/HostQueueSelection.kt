@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.gaboron.spwhooks.queue
 
+import io.github.gaboron.spwhooks.Members
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 
@@ -12,7 +13,7 @@ class HostQueueSelection(private val controller: Any) {
     private val context = loader.loadClass("kotlin.coroutines.EmptyCoroutineContext").getField("INSTANCE").get(null)
     private val unit = loader.loadClass("kotlin.Unit").getField("INSTANCE").get(null)
     private val checkResult = loader.loadClass("kotlin.ResultKt").getMethod("throwOnFailure", Any::class.java)
-    private val select = controller.javaClass.getMethod("selectQueueEntry\$Voxzen_composeApp",
+    private val select = Members.internal(controller.javaClass, "selectQueueEntry", Any::class.java,
         String::class.java, continuation)
 
     fun play(id: String, completed: (Throwable?) -> Unit) {

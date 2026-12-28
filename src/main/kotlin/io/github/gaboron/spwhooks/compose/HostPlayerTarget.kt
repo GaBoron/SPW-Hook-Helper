@@ -6,6 +6,7 @@ import io.github.gaboron.spwhooks.HookPointCache
 import java.io.IOException
 import java.lang.classfile.Attributes
 import java.lang.classfile.ClassFile
+import java.lang.classfile.Opcode
 import java.lang.classfile.constantpool.StringEntry
 import java.lang.classfile.instruction.ConstantInstruction
 import java.lang.classfile.instruction.InvokeInstruction
@@ -21,7 +22,8 @@ import java.util.jar.JarFile
 data class HostPlayerTarget(val composition: Member, val caller: String, val sheetLocal: Member, val expanded: Member) {
     @JvmRecord
     data class Member(val owner: String, val name: String, val descriptor: String)
-    private data class Body(val member: Member, val calls: List<Member>, val trace: String?)
+    private data class Call(val target: Member, val opcode: Opcode)
+    private data class Body(val member: Member, val calls: List<Call>, val trace: String?)
 
     companion object {
         const val POINT_ID = "compose.hostPlayer"
@@ -121,16 +123,22 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                     sheetLocals += Member(owner, method.methodName().stringValue(), descriptor)
                 }
                 if (COMPOSER !in descriptor) continue
-                val calls = mutableListOf<Member>()
+                val calls = mutableListOf<Call>()
                 var trace: String? = null
                 for (instruction in code) {
                     when (instruction) {
-                        is InvokeInstruction -> calls += Member(instruction.owner().asInternalName(),
-                            instruction.name().stringValue(), instruction.type().stringValue())
+                        is InvokeInstruction -> calls += Call(Member(instruction.owner().asInternalName(),
+                            instruction.name().stringValue(), instruction.type().stringValue()), instruction.opcode())
                         is ConstantInstruction.LoadConstantInstruction -> {
                             val text = (instruction.constantEntry() as? StringEntry)?.stringValue() ?: continue
-                            if (text.startsWith(ROOT_TRACE)) trace = ROOT_TRACE
-                            if (text.startsWith(CONTENT_TRACE)) trace = CONTENT_TRACE
+                            val role = when {
+                                text.startsWith(ROOT_TRACE) -> ROOT_TRACE
+                                text.startsWith(CONTENT_TRACE) -> CONTENT_TRACE
+                                else -> continue
+                            }
+                            if (trace != null && trace != role) throw IOException("Conflicting surface markers")
+                            if (!method.flags().has(AccessFlag.STATIC)) throw IOException("Non-static surface")
+                            trace = role
                         }
                         else -> Unit
                     }
@@ -144,11 +152,15 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                 .unique("main surface").member
             val content = bodies.filter { it.trace == CONTENT_TRACE && it.member.owner == surface.owner }
                 .unique("main surface content")
-            val local = sheetLocals.filter { it in content.calls }.unique("player sheet local")
-            val expanded = content.calls.filter { it.owner == SHEET && it.descriptor == "()Z" }
+            val local = sheetLocals.filter { Call(it, Opcode.INVOKESTATIC) in content.calls }.unique("player sheet local")
+            val expanded = content.calls.filter { it.opcode == Opcode.INVOKEVIRTUAL }
+                .map { it.target }.filter { it.owner == SHEET && it.descriptor == "()Z" }
                 .distinct().unique("expanded player")
             val caller = bodies.filter { it.member.owner != surface.owner }
-                .flatMap { body -> body.calls.filter { it == surface }.map { body.member.owner } }
+                .flatMap { body -> body.calls.filter { it.target == surface }.map {
+                    if (it.opcode != Opcode.INVOKESTATIC) throw IOException("Invalid surface invocation")
+                    body.member.owner
+                } }
                 .unique("main surface call site")
             return HostPlayerTarget(surface, caller, local, expanded)
         }

@@ -29,7 +29,7 @@ import java.util.TreeMap;
  */
 public final class HookPointCache {
     private static final System.Logger LOG = System.getLogger(HookPointCache.class.getName());
-    private static final String FORMAT = "1";
+    private static final String FORMAT = "2";
     private static final long MAX_BYTES = 256 * 1024;
     private static final String KEY_FORMAT = "_format";
     private static final String KEY_HELPER = "_helper";

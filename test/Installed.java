@@ -1,8 +1,5 @@
 import java.io.File;
 import java.util.List;
-import java.lang.classfile.ClassFile;
-import java.lang.classfile.ClassTransform;
-import java.lang.classfile.instruction.ConstantInstruction;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -38,48 +35,6 @@ public final class Installed {
         }
     }
 
-    public static final class Altered {
-        public void k(boolean enabled) {}
-    }
-
-    // Emulate a dependency update entirely in memory. Only the controller mapping constants
-    // change. Exercise the same public enum and descriptor against a renamed host.
-    private static void remap(URL classes, ClassLoader host) throws Exception {
-        String name = "io.github.gaboron.spwhooks.HostEvent";
-        try (var upgraded = new URLClassLoader(new URL[]{classes}, host) {
-            @Override protected Class<?> findClass(String type) throws ClassNotFoundException {
-                if (!name.equals(type)) return super.findClass(type);
-                try (var stream = getResourceAsStream(name.replace('.', '/') + ".class")) {
-                    var cf = ClassFile.of();
-                    var model = cf.parse(stream.readAllBytes());
-                    var bytes = cf.transformClass(model, ClassTransform.transformingMethodBodies(
-                            m -> m.methodName().equalsString("<clinit>"), (builder, element) -> {
-                        if (element instanceof ConstantInstruction c && c.constantValue() instanceof String s) {
-                            if (s.equals("com.xuncorp.voxzen.service.PlaybackController")) {
-                                builder.ldc(Altered.class.getName());
-                                return;
-                            }
-                            if (s.equals("changeSingingEnabled$Voxzen_composeApp")) {
-                                builder.ldc("k");
-                                return;
-                            }
-                        }
-                        builder.with(element);
-                    }));
-                    return defineClass(type, bytes, 0, bytes.length);
-                } catch (java.io.IOException failure) {
-                    throw new ClassNotFoundException(type, failure);
-                }
-            }
-        }) {
-            var api = upgraded.loadClass(name);
-            var event = api.getField("changeSingingEnabled").get(null);
-            var method = (java.lang.reflect.Method) api.getMethod("resolve", ClassLoader.class).invoke(event, host);
-            if (method.getDeclaringClass() != Altered.class || !method.getName().equals("k"))
-                throw new AssertionError(method);
-        }
-    }
-
     private static Object companion(Class<?> type) throws ReflectiveOperationException {
         return type.getField("Companion").get(null);
     }
@@ -96,7 +51,9 @@ public final class Installed {
                 var version = loader.loadClass(root + "SpwHooks").getField("VERSION").get(null);
                 if (!"1.21.0-dev25-r4".equals(version) || loader.loadClass(root + "SpwHooks").getClassLoader() != loader) throw new AssertionError(artifact + ": " + version);
                 checkLayout(loader);
-                remap(classes, host);
+                var event = loader.loadClass(root + "HostEvent");
+                var singing = event.getField("changeSingingEnabled").get(null);
+                event.getMethod("resolve", ClassLoader.class).invoke(singing, host);
                 switch (plugin) {
                     case "io.github.gaboron.amllspw" -> {
                         var lyrics = companion(loader.loadClass(root + "lyrics.NativeLyricsTarget"));

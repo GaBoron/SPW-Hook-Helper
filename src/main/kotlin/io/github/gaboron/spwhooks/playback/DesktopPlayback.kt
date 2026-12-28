@@ -8,7 +8,7 @@ open class QueueInsertion(loader: ClassLoader) {
     protected val media = loader.loadClass("com.xuncorp.pisces.PiscesMediaItem")
     protected val constructor = media.constructors.single { it.parameterCount == 6 }
     protected val play = type.getMethod("addToPlay", media)
-    protected val add = type.methods.single { it.name == "addToPlayNext" && it.parameterCount == 2 }
+    protected val add = io.github.gaboron.spwhooks.HostEvent.insertion(type)
     protected val positions = add.parameterTypes.first().enumConstants.associateBy { (it as Enum<*>).name }
     protected val player by lazy { type.getField("INSTANCE").get(null) }
 }

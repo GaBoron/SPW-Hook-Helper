@@ -3,6 +3,7 @@ package io.github.gaboron.spwhooks.lyrics
 import com.xuncorp.spw.workshop.api.WorkshopApi
 import io.github.gaboron.spwhooks.HookPointCache
 import io.github.gaboron.spwhooks.HostArchiveScan
+import io.github.gaboron.spwhooks.compose.ComposeCallVisitor
 import org.objectweb.asm.*
 import java.io.File
 import java.io.IOException
@@ -15,8 +16,8 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
 
     companion object {
         const val POINT_ID = "lyrics.nativeTarget.index"
-        private const val PLAYER_MARKER = "com.xuncorp.voxzen.ui.player.component.lyrics.PlayerLyrics (PlayerLyrics.kt:"
-        private const val CONTAINER_MARKER = "com.xuncorp.spc.lyrics.component.LyricsContainer (LyricsContrainer.kt:"
+        private const val PLAYER_MARKER = "com.xuncorp.voxzen.ui.player.component.lyrics.PlayerLyrics ("
+        private const val CONTAINER_MARKER = "com.xuncorp.spc.lyrics.component.LyricsContainer ("
         private val INDEX_CODEC = object : HookPointCache.Codec<SourceIndex> {
             override fun encode(value: SourceIndex, out: MutableMap<String, String>) {
                 HookPointCache.putStringList(out, "players", value.players)
@@ -105,15 +106,10 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
             playerClasses.forEach { reader ->
                 reader.accept(object : ClassVisitor(Opcodes.ASM9) {
                     override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor =
-                        object : MethodVisitor(Opcodes.ASM9) {
-                            var lastOpcode = -1
-                            override fun visitInsn(opcode: Int) { lastOpcode = opcode }
-                            override fun visitVarInsn(opcode: Int, variable: Int) { lastOpcode = opcode }
-                            override fun visitIntInsn(opcode: Int, operand: Int) { lastOpcode = opcode }
-                            override fun visitLdcInsn(value: Any?) { lastOpcode = Opcodes.LDC }
+                        object : ComposeCallVisitor() {
                             override fun visitMethodInsn(opcode: Int, owner: String, method: String, desc: String, isInterface: Boolean) {
                                 if (owner !in containerClasses) {
-                                    lastOpcode = opcode
+                                    constant = null
                                     return
                                 }
                                 val args = Type.getArgumentTypes(desc).toList()
@@ -123,12 +119,13 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
                                     args.getOrNull(2)?.className == "kotlin.jvm.functions.Function0" &&
                                     args.getOrNull(4)?.className == "androidx.compose.ui.Modifier" &&
                                     Type.getReturnType(desc) == Type.VOID_TYPE) {
+                                    require(args.size >= composer + 3 && args.drop(composer + 1).all { it == Type.INT_TYPE })
                                     require(opcode == Opcodes.INVOKESTATIC) { "歌词组件调用方式发生变化，无法安全替换" }
-                                    require(lastOpcode == Opcodes.ICONST_0) { "歌词组件使用了省略参数，无法安全替换" }
+                                    require(constant == 0) { "歌词组件使用了省略参数，无法安全替换" }
                                     candidates += NativeLyricsTarget(owner.replace('/', '.'), method, reader.className.replace('/', '.'),
                                         args.take(composer).map { it.className }) to desc
                                 }
-                                lastOpcode = opcode
+                                constant = null
                             }
                         }
                 }, ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)

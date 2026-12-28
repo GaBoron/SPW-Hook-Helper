@@ -1,5 +1,7 @@
 package io.github.gaboron.spwhooks;
 
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.function.Predicate;
@@ -99,19 +101,25 @@ public final class SpwHooks {
         return method;
     });
 
-    private static final Point<Method[]> MEDIA_FIELDS = new Point<>("media.fields", host ->
-            QueueLayout.getters(host.loader.loadClass(MEDIA), "(" + "Ljava/lang/String;".repeat(6) + ")V"));
-    public static final Point<Method> MEDIA_ID = new Point<>("media.id", host -> host.resolve(MEDIA_FIELDS)[0]);
-    public static final Point<Method> MEDIA_PATH = new Point<>("media.path", host -> host.resolve(MEDIA_FIELDS)[5]);
-    public static final Point<Method> TITLE = new Point<>("media.title", l -> QueueLayout.media(l.loader, "getUiTitle"));
-    public static final Point<Method> ARTIST = new Point<>("media.artist", l -> QueueLayout.media(l.loader, "getUiArtist"));
+    private static Point<Method> media(String role) {
+        return new Point<>("media." + role, host -> ModelFields.getter(host.loader.loadClass(MEDIA), role, String.class));
+    }
+
+    public static final Point<Method> MEDIA_ID = media("id");
+    public static final Point<Method> MEDIA_PATH = media("path");
+    public static final Point<Method> TITLE = media("title");
+    public static final Point<Method> ARTIST = media("artist");
     public static final Point<Method> LYRICS_CLOCK = new Point<>("lyrics.clock", host -> {
         var service = host.loader.loadClass(SERVICE);
-        var method = unique(service.getDeclaredMethods(), m -> Modifier.isStatic(m.getModifiers())
-                && m.getName().startsWith("lyricsClock$lambda$") && m.getReturnType() == long.class
-                && Arrays.equals(m.getParameterTypes(), new Class<?>[]{service}), "lyrics clock");
-        if (!method.trySetAccessible()) throw new IllegalAccessException(method.toString());
-        return method;
+        var player = service.getMethod("getPlayer").getReturnType().getName().replace('.', '/');
+        var body = unique(HostSymbols.methods(service).toArray(MethodModel[]::new),
+                m -> Modifier.isStatic(m.flags().flagsMask())
+                        && m.methodType().equalsString("(" + service.descriptorString() + ")J")
+                        && m.code().isPresent() && HostSymbols.code(m).stream().anyMatch(op ->
+                        op instanceof InvokeInstruction call
+                                && call.owner().asInternalName().equals(player) && call.type().equalsString("()J")),
+                "lyrics clock");
+        return HostSymbols.resolve(host.loader, body);
     });
 
     private static Point<Method> control(String name, Class<?> result, Class<?>... parameters) {

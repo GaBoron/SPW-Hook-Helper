@@ -164,23 +164,23 @@ data class NativePlayerTarget(
             )
         }
 
-        private const val PAGE = "com.xuncorp.voxzen.ui.player.PlayerScreen (PlayerScreen.kt:"
-        private const val SHEET_CONTENT = "com.xuncorp.voxzen.ui.main.surface.PlayerSheetContent (MainSurface.kt:"
-        private const val SHEET_LAMBDA = "com.xuncorp.voxzen.ui.main.surface.PlayerBottomSheet.<anonymous>.<anonymous> (MainSurface.kt:"
-        private const val SHEET_SCAFFOLD = "com.xuncorp.voxzen.ui.main.surface.PlayerBottomSheet (MainSurface.kt:"
-        private const val THEME = "com.moriafly.salt.ui.ChangeSaltThemeIsDark (SaltTheme.kt:"
-        private const val TITLE_BAR = "com.xuncorp.voxzen.ui.main.titlebar.MainTitleBar (MainTitleBar.kt:"
-        private const val WINDOW_CAPTIONS = "com.moriafly.salt.ui.platform.windows.WindowsSaltWindowFrame.<anonymous> (WindowsSaltWindowFrame.kt:"
-        private const val FULLSCREEN_CAPTION = "com.xuncorp.voxzen.ui.window.fullscreen.FullscreenButton (FullscreenButton.kt:"
-        private const val SURFACE = "com.xuncorp.voxzen.ui.main.surface.MainSurfaceContent (MainSurface.kt:"
+        private const val PAGE = "com.xuncorp.voxzen.ui.player.PlayerScreen ("
+        private const val SHEET_CONTENT = "com.xuncorp.voxzen.ui.main.surface.PlayerSheetContent ("
+        private const val SHEET_LAMBDA = "com.xuncorp.voxzen.ui.main.surface.PlayerBottomSheet.<anonymous>.<anonymous> ("
+        private const val SHEET_SCAFFOLD = "com.xuncorp.voxzen.ui.main.surface.PlayerBottomSheet ("
+        private const val THEME = "com.moriafly.salt.ui.ChangeSaltThemeIsDark ("
+        private const val TITLE_BAR = "com.xuncorp.voxzen.ui.main.titlebar.MainTitleBar ("
+        private const val WINDOW_CAPTIONS = "com.moriafly.salt.ui.platform.windows.WindowsSaltWindowFrame.<anonymous> ("
+        private const val FULLSCREEN_CAPTION = "com.xuncorp.voxzen.ui.window.fullscreen.FullscreenButton ("
+        private const val SURFACE = "com.xuncorp.voxzen.ui.main.surface.MainSurfaceContent ("
         private const val WINDOW = "com.xuncorp.voxzen.ui.main.ComposableSingletons\$MainWindowContentKt."
-        private const val GLASS = "com.xuncorp.voxzen.ui.main.surface.PlayerSurfaceGlass (MainSurface.kt:"
-        private const val COVER = "com.xuncorp.voxzen.ui.player.FloatPlaybackCover (FloatPlaybackCover.kt:"
-        private const val MINI = "com.xuncorp.voxzen.ui.player.mini.MiniPlayer (MiniPlayerContent.kt:"
+        private const val GLASS = "com.xuncorp.voxzen.ui.main.surface.PlayerSurfaceGlass ("
+        private const val COVER = "com.xuncorp.voxzen.ui.player.FloatPlaybackCover ("
+        private const val MINI = "com.xuncorp.voxzen.ui.player.mini.MiniPlayer ("
         private const val COMPOSER = "Landroidx/compose/runtime/Composer;"
         private const val LOCAL = "()Landroidx/compose/runtime/ProvidableCompositionLocal;"
         private const val SHEET_STATE = "com/xuncorp/voxzen/ui/component/PlayerSheetState"
-        private const val MORE = "com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout (PlayerMoreMenuFlyout.kt:"
+        private const val MORE = "com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout ("
         private const val LIBRARY_MENU = "com.xuncorp.voxzen.ui.screen.track.popupmenu.MultipleTrackPopupMenu ("
         private const val TRACK = "Lcom/xuncorp/voxzen/data/entity/Track;"
         private const val NAVIGATOR = "Lcom/xuncorp/voxzen/ui/navigation/Navigator;"
@@ -470,15 +470,9 @@ data class NativePlayerTarget(
                     val calls = mutableListOf<Call>()
                     val lambdaTargets = mutableListOf<Member>()
                     bodies += Body(Member(reader.className, name, descriptor), access, markers, calls, lambdaTargets)
-                    return object : MethodVisitor(Opcodes.ASM9) {
-                        var constant: Int? = null
-                        override fun visitInsn(opcode: Int) { constant = if (opcode in Opcodes.ICONST_0..Opcodes.ICONST_5) opcode - Opcodes.ICONST_0 else null }
-                        override fun visitIntInsn(opcode: Int, operand: Int) { constant = if (opcode == Opcodes.BIPUSH || opcode == Opcodes.SIPUSH) operand else null }
-                        override fun visitVarInsn(opcode: Int, variable: Int) { constant = null }
-                        override fun visitFieldInsn(opcode: Int, owner: String, name: String, descriptor: String) { constant = null }
-                        override fun visitTypeInsn(opcode: Int, type: String) { constant = null }
+                    return object : ComposeCallVisitor() {
                         override fun visitLdcInsn(value: Any?) {
-                            constant = value as? Int
+                            super.visitLdcInsn(value)
                             if (value is String) markers += value
                         }
                         override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {

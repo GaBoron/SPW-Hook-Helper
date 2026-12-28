@@ -1,12 +1,11 @@
 package io.github.gaboron.spwhooks;
 
-import java.lang.classfile.*;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
-import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.AccessFlag;
-import java.net.JarURLConnection;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -21,8 +20,8 @@ public final class DesktopHooks {
     private static final String SIGNATURE = "(Landroidx/compose/runtime/Composer;I)V";
     private static final String SCOPE = "com/moriafly/salt/ui/popup/PopupMenuScope";
 
-    private static final String NAVIGATION_POINT = "desktop.navigation";
-    private static final String PLAYER_MENU_POINT = "desktop.playerMenu";
+    private static final String NAVIGATION_POINT = "desktop.navigation.structure";
+    private static final String PLAYER_MENU_POINT = "desktop.playerMenu.structure";
     private record MethodRef(String owner, String name, String descriptor) {}
     private static final HookPointCache.Codec<MethodRef> METHOD_REF_CODEC = new HookPointCache.Codec<>() {
         @Override
@@ -43,22 +42,22 @@ public final class DesktopHooks {
 
     public static final Point<Site> NAVIGATION = new Point<>("desktop.navigation", host -> {
         var loader = host.loader();
-        var method = method(loader, SpwHooks.NAVIGATION, "AppNavigation", SIGNATURE);
+        var method = Members.method(loader, SpwHooks.NAVIGATION, "AppNavigation", SIGNATURE);
+        if (!Modifier.isStatic(method.getModifiers())) throw new NoSuchMethodException("AppNavigation");
         var cache = host.cache();
         var identity = cache.identityOf(method.getDeclaringClass());
         if (identity != null) {
             var cached = cache.read(identity, NAVIGATION_POINT, METHOD_REF_CODEC);
             if (cached != null) {
                 try {
+                    validate(loader, cached, DesktopHooks::navigation);
                     return new Site(method, loader.loadClass(cached.owner()));
-                } catch (ClassNotFoundException | LinkageError ignored) {
+                } catch (Exception | LinkageError ignored) {
                     cache.invalidate(NAVIGATION_POINT);
                 }
             }
         }
-        var caller = locate(loader, "\u090e", NAV, candidate -> calls(candidate).stream()
-                .anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && call.owner().asInternalName().equals(NAV)
-                        && call.name().equalsString("AppNavigation") && call.type().equalsString(SIGNATURE)));
+        var caller = locate(loader, HostSymbols.Role.NAV, DesktopHooks::navigation);
         String callerOwner = owner(caller);
         if (identity != null) {
             cache.write(identity, NAVIGATION_POINT, METHOD_REF_CODEC,
@@ -75,25 +74,18 @@ public final class DesktopHooks {
             var cached = cache.read(identity, PLAYER_MENU_POINT, METHOD_REF_CODEC);
             if (cached != null) {
                 try {
-                    return method(loader, cached.owner(), cached.name(), cached.descriptor());
+                    validate(loader, cached, DesktopHooks::menu);
+                    return Members.method(loader, cached.owner(), cached.name(), cached.descriptor());
                 } catch (Exception | LinkageError ignored) {
                     cache.invalidate(PLAYER_MENU_POINT);
                 }
             }
         }
-        var builder = locate(loader, "\u0169", SCOPE, candidate -> {
-            if (!candidate.flags().has(AccessFlag.STATIC)
-                    || !candidate.methodType().stringValue().endsWith("L" + SCOPE + ";)Lkotlin/Unit;")) return false;
-            var calls = calls(candidate);
-            return calls.stream().anyMatch(c -> c.owner().asInternalName().equals("com/xuncorp/voxzen/util/AppConfig")
-                    && c.name().equalsString("getDesktopLyrics") && c.type().equalsString("()Z"))
-                    && calls.stream().anyMatch(c -> c.owner().asInternalName().equals(SCOPE)
-                    && c.name().equalsString("item$default"));
-        });
+        var builder = locate(loader, HostSymbols.Role.MENU, DesktopHooks::menu);
         String builderOwner = owner(builder);
         String builderName = builder.methodName().stringValue();
         String builderDesc = builder.methodType().stringValue();
-        var resolved = method(loader, builderOwner, builderName, builderDesc);
+        var resolved = Members.method(loader, builderOwner, builderName, builderDesc);
         if (identity != null) {
             cache.write(identity, PLAYER_MENU_POINT, METHOD_REF_CODEC, new MethodRef(builderOwner, builderName, builderDesc));
         }
@@ -118,42 +110,32 @@ public final class DesktopHooks {
         return method.parent().orElseThrow().thisClass().asInternalName().replace('/', '.');
     }
 
-    private static Method method(ClassLoader loader, String owner, String name, String descriptor) throws Exception {
-        var signature = MethodType.fromMethodDescriptorString(descriptor, loader);
-        var method = loader.loadClass(owner).getDeclaredMethod(name, signature.parameterArray());
-        if (method.getReturnType() != signature.returnType() || !method.trySetAccessible())
-            throw new NoSuchMethodException(owner + "." + name + descriptor);
-        return method;
+    private static boolean navigation(MethodModel candidate) {
+        return !owner(candidate).equals(SpwHooks.NAVIGATION) && calls(candidate).stream()
+                .anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && call.owner().asInternalName().equals(NAV)
+                        && call.name().equalsString("AppNavigation") && call.type().equalsString(SIGNATURE));
     }
 
-    // Validate the known owner first. On relocation scan only top-level desktop classes, never load candidates.
-    static MethodModel locate(ClassLoader loader, String hint, String marker, Predicate<MethodModel> test)
+    private static boolean menu(MethodModel candidate) {
+        if (!candidate.flags().has(AccessFlag.STATIC)
+                || !candidate.methodType().stringValue().endsWith("L" + SCOPE + ";)Lkotlin/Unit;")) return false;
+        var calls = calls(candidate);
+        return calls.stream().anyMatch(c -> c.owner().asInternalName().equals("com/xuncorp/voxzen/util/AppConfig")
+                && c.name().equalsString("getDesktopLyrics") && c.type().equalsString("()Z"))
+                && calls.stream().anyMatch(c -> c.owner().asInternalName().equals(SCOPE)
+                && c.name().equalsString("item$default"));
+    }
+
+    private static void validate(ClassLoader loader, MethodRef cached, Predicate<MethodModel> test) throws Exception {
+        var methods = HostSymbols.methods(loader.loadClass(cached.owner()));
+        SpwHooks.unique(methods.toArray(MethodModel[]::new), m -> m.methodName().equalsString(cached.name())
+                && m.methodType().equalsString(cached.descriptor()) && test.test(m), cached.owner());
+    }
+
+    private static MethodModel locate(ClassLoader loader, HostSymbols.Role role, Predicate<MethodModel> test)
             throws Exception {
-        String prefix = "androidx/compose/ui/";
-        var parser = ClassFile.of();
-        try (var stream = loader.getResourceAsStream(prefix + hint + ".class")) {
-            if (stream != null) {
-                var hits = parser.parse(stream.readAllBytes()).methods().stream().filter(test).toList();
-                if (hits.size() == 1) return hits.getFirst();
-            }
-        }
-        var resource = Objects.requireNonNull(loader.getResource(NAV + ".class"));
-        var connection = (JarURLConnection) resource.openConnection();
-        connection.setUseCaches(false);
-        var hits = new ArrayList<MethodModel>();
-        try (var jar = connection.getJarFile()) {
-            for (var entry : Collections.list(jar.entries())) {
-                String path = entry.getName();
-                if (!path.startsWith(prefix) || path.lastIndexOf('/') != prefix.length() - 1
-                        || path.contains("$") || !path.endsWith(".class")) continue;
-                try (var stream = jar.getInputStream(entry)) {
-                    var bytes = stream.readAllBytes();
-                    if (new String(bytes, StandardCharsets.ISO_8859_1).contains(marker))
-                        parser.parse(bytes).methods().stream().filter(test).forEach(hits::add);
-                }
-            }
-        }
-        if (hits.size() != 1) throw new NoSuchMethodException(marker + " matches: " + hits.size());
-        return hits.getFirst();
+        var candidates = HostSymbols.candidates(loader.loadClass(SpwHooks.NAVIGATION), role);
+        return SpwHooks.unique(candidates.stream().flatMap(c -> c.methods().stream())
+                .toArray(MethodModel[]::new), test, role.name());
     }
 }

@@ -29,8 +29,8 @@ open class EntryBindings(loader: ClassLoader, routeType: Class<*>, navigatorType
     ).apply { isAccessible = true }
 }
 
-fun basicScreen(screenOwner: Class<*>) = screenOwner.getMethod(
-        "\u037f", Modifier::class.java, Function2::class.java, String::class.java, String::class.java,
+fun basicScreen(screenOwner: Class<*>) = io.github.gaboron.spwhooks.compose.staticComponent(screenOwner,
+        Modifier::class.java, Function2::class.java, String::class.java, String::class.java,
         Function2::class.java, Function4::class.java, BasicScreenStyle::class.java, Function4::class.java,
-        Composer::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType
+        Composer::class.java, Int::class.java, Int::class.java
     )

@@ -4,6 +4,7 @@ import io.github.gaboron.spwhooks.SpwHooks
 import io.github.gaboron.spwhooks.AudioHooks
 import java.io.File
 import java.lang.classfile.ClassFile
+import java.lang.classfile.Opcode
 import java.lang.classfile.instruction.InvokeInstruction
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -27,24 +28,22 @@ open class AudioImportTargets(protected val loader: ClassLoader) {
 
     // File picker, direct import, drag and drop, and folder scans share this filtered list.
     val extensions = calls(load("com.xuncorp.voxzen.desktop.LinuxPortalAppIdentity"), "<clinit>")
-        .single { it.type().equalsString("()Ljava/util/List;") && it.owner().asInternalName().startsWith("androidx/") }
-        .target().also { method ->
-            check(method.returnType == List::class.java)
-            check(method.declaringClass.declaredMethods.any {
+        .filter { it.opcode() == Opcode.INVOKESTATIC && it.type().equalsString("()Ljava/util/List;") }
+        .map { it.target() }.distinct().single { method ->
+            method.returnType == List::class.java && method.declaringClass.declaredMethods.any {
                 it.parameterTypes.contentEquals(arrayOf(File::class.java)) && it.returnType == Sequence::class.java
-            })
+            }
         }
 
     val stream = SpwHooks(loader).resolve(AudioHooks.FILE_STREAM)
     protected val vri = load("com.xuncorp.spc.v.Vri")
-    // SPW 1.21+ scans tracks through scanAudioTag; readAudioTag also delegates to it.
+    // SPW scans tracks through scanAudioTag; readAudioTag also delegates to it.
     val tag = load("com.xuncorp.voxzen.tag.TagParser").declaredMethods.single {
         it.name.substringBefore('$') == "scanAudioTag" &&
             it.parameterTypes.contentEquals(arrayOf(vri))
     }.apply { isAccessible = true }
     protected val path = calls(tag.declaringClass, tag.name).single {
-        it.owner().asInternalName().startsWith("androidx/") &&
-            it.type().equalsString("(Lcom/xuncorp/spc/v/Vri;)Ljava/lang/String;")
+        it.type().equalsString("(Lcom/xuncorp/spc/v/Vri;)Ljava/lang/String;")
     }.target(vri)
     protected val scanTag = tag.returnType.getMethod("getTag")
     protected val tagType = scanTag.returnType

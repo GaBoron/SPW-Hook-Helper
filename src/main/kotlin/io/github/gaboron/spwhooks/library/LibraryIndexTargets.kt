@@ -79,7 +79,10 @@ class LibraryIndexTargets(val tracks: TrackTargets, val artists: GridTargets, va
             val selectableGetter = trackStateType.declaredMethods.single {
                 !ReflectModifier.isStatic(it.modifiers) &&
                     it.parameterCount == 0 &&
-                    it.returnType.name.startsWith("androidx.compose.ui.")
+                    !it.returnType.isPrimitive && it.returnType.declaredMethods.any { getter ->
+                        !ReflectModifier.isStatic(getter.modifiers) && getter.parameterCount == 0 &&
+                            getter.returnType == LazyListState::class.java
+                    }
             }.apply { isAccessible = true }
             val lazyListGetter = selectableGetter.returnType.declaredMethods.single {
                 !ReflectModifier.isStatic(it.modifiers) &&
@@ -193,26 +196,30 @@ class LibraryIndexTargets(val tracks: TrackTargets, val artists: GridTargets, va
             val groupClass = methods
                 .filter { it.owner() == owner }
                 .flatMap { it.calls() }
-                .filter { it.type().equalsString("()Ljava/util/List;") && it.owner().asInternalName().startsWith("androidx/compose/ui/") }
+                .filter { it.type().equalsString("()Ljava/util/List;") }
                 .map { it.owner().asInternalName() }
                 .distinct()
                 .map { loader.loadClass(it.replace('/', '.')) }
                 .single { type ->
                     val fields = type.declaredFields.filterNot { ReflectModifier.isStatic(it.modifiers) }
                     fields.size == 2 &&
-                        fields[0].type == Any::class.java &&
-                        fields[1].type == List::class.java
+                        fields.any { it.type == Any::class.java } &&
+                        fields.any { it.type == List::class.java }
                 }
             val fields = groupClass.declaredFields.filterNot { ReflectModifier.isStatic(it.modifiers) }
-            return fields[0].apply { isAccessible = true } to fields[1].apply { isAccessible = true }
+            return fields.single { it.type == Any::class.java }.apply { isAccessible = true } to
+                fields.single { it.type == List::class.java }.apply { isAccessible = true }
         }
 
         private fun DesktopUi.resolveTrackCharKey(quickJumpHelper: MethodModel, loader: ClassLoader): Class<*> =
             quickJumpHelper.calls()
-                .filter { it.type().equalsString("()C") && it.owner().asInternalName().startsWith("androidx/compose/ui/") }
+                .filter { it.type().equalsString("()C") }
                 .map { loader.loadClass(it.owner().asInternalName().replace('/', '.')) }
                 .distinct()
-                .single()
+                .single { type ->
+                    type.constructors.any { it.parameterTypes.singleOrNull() == Char::class.java } &&
+                        io.github.gaboron.spwhooks.HostSymbols.hasType(type, "Lcom/xuncorp/voxzen/data/ex/TrackKey\$Pinyin;")
+                }
 
         private fun DesktopUi.resolveAlbumCharKey(viewModelFactory: MethodModel, loader: ClassLoader): Class<*> {
             val vmClass = viewModelFactory.target().returnType
@@ -232,12 +239,10 @@ class LibraryIndexTargets(val tracks: TrackTargets, val artists: GridTargets, va
                 .single { it.methodName().equalsString("invokeSuspend") }
                 .code().get().toList()
             val direct = findPinyinCharKeyClasses(instructions, loader)
-            if (direct.isNotEmpty()) return direct.single()
-            // SPW 1.21+ extracts album grouping into a helper returning Map.
+            // SPW extracts album grouping into a helper returning Map.
             val helperKeyClasses = instructions.filterIsInstance<InvokeInstruction>()
                 .filter {
-                    it.owner().asInternalName().startsWith("androidx/compose/ui/") &&
-                        it.type().stringValue().endsWith(")Ljava/util/Map;")
+                    it.type().stringValue().endsWith(")Ljava/util/Map;")
                 }
                 .flatMap { call ->
                     val helperOwner = call.owner().asInternalName()
@@ -250,7 +255,7 @@ class LibraryIndexTargets(val tracks: TrackTargets, val artists: GridTargets, va
                         }
                 }
                 .distinct()
-            return helperKeyClasses.single()
+            return (direct + helperKeyClasses).distinct().single()
         }
 
         private fun findPinyinCharKeyClasses(

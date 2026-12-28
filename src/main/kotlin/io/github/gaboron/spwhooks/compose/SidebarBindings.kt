@@ -9,6 +9,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import java.lang.reflect.Method
+import java.lang.classfile.Opcode
+import java.lang.classfile.instruction.InvokeInstruction
+import java.lang.reflect.ParameterizedType
+import io.github.gaboron.spwhooks.HostSymbols
 
 /** Resolve the desktop call sites before registering any replacements. SPW relocates UI classes between builds. */
 class SidebarBindings private constructor(
@@ -59,27 +63,45 @@ class SidebarBindings private constructor(
             check(sidebarMethod.parameterCount == 6 && sidebarMethod.parameterTypes[0] == Modifier::class.java &&
                 sidebarMethod.parameterTypes[1] == Float::class.java && sidebarMethod.parameterTypes[3] == Composer::class.java)
             // Read the same top and bottom insets that the desktop overlay passes to Sidebar.
-            val titleHeight = overlay.calls().last { it.type().equalsString("()F") }.target().invoke(null) as Float
+            val titleHeight = overlay.calls().filter {
+                it.opcode() == Opcode.INVOKESTATIC && it.type().equalsString("()F")
+            }.map { it.target() }.distinct().single {
+                HostSymbols.hasType(it.declaringClass, "Lcom/xuncorp/voxzen/ui/main/titlebar/MainTitleBarDefaults;")
+            }.invoke(null) as Float
             check(titleHeight in 20f..80f)
-            val miniPlayer = overlay.calls().single {
-                it.owner().asInternalName().startsWith("com/xuncorp/voxzen/ui/player/mini/") &&
+            fun locals(calls: List<InvokeInstruction>) = calls.filter {
+                it.opcode() == Opcode.INVOKESTATIC &&
                     it.type().equalsString("()Landroidx/compose/runtime/ProvidableCompositionLocal;")
-            }.target()
-            val bottomInset = scaffold.calls().takeWhile { it.type() != overlay.methodType() }.last {
-                it.owner().asInternalName().startsWith("com/xuncorp/voxzen/ui/player/mini/") &&
-                    it.type().equalsString("()F")
-            }.target()
-            check(miniPlayer.genericReturnType.typeName.endsWith("<${bottomInset.declaringClass.name}>"))
-            // MainSurface reads the navigation state and optional gesture width, then animates SidebarWidth.
+            }.map { it.target() }.distinct().mapNotNull {
+                val generic = it.genericReturnType as? ParameterizedType
+                val type = generic?.actualTypeArguments?.singleOrNull() as? Class<*> ?: return@mapNotNull null
+                it to type
+            }
+            val (miniPlayer, geometry) = locals(overlay.calls()).single {
+                HostSymbols.hasType(it.second, "Lcom/xuncorp/voxzen/ui/player/mini/MiniPlayerCapsuleGeometry;")
+            }
+            val scaffoldCalls = scaffold.calls()
+            val overlayCall = scaffoldCalls.single {
+                it.owner().asInternalName() == overlay.owner() && it.name() == overlay.methodName() &&
+                    it.type() == overlay.methodType()
+            }
+            val bottomInset = scaffoldCalls.takeWhile { it !== overlayCall }.filter {
+                it.owner().asInternalName() == geometry.name.replace('.', '/') && it.type().equalsString("()F")
+            }.map { it.target() }.distinct().single()
             val calls = surface.calls()
-            val locals = calls.filter { it.type().equalsString("()Landroidx/compose/runtime/ProvidableCompositionLocal;") }
-            val navigationType = locals[0].target().genericReturnType.typeName
-            val expanded = calls.first {
-                it.type().equalsString("()Z") && navigationType.endsWith("<${it.owner().asInternalName().replace('/', '.')}>")
-            }.target()
-            val width = calls.first { it.type().equalsString("()F") }.target().invoke(null) as Float
+            val providers = locals(calls)
+            val (navigation, state) = providers.single {
+                HostSymbols.hasType(it.second, "Lcom/xuncorp/voxzen/ui/main/MainNavigationState;")
+            }
+            val pushWidth = providers.single { it.second == Dp::class.java }.first
+            // The combined preview getter also reads expanded. Only the direct state getter is shared by the overlay.
+            fun flags(list: List<InvokeInstruction>) = list.filter {
+                it.owner().asInternalName() == state.name.replace('.', '/') && it.type().equalsString("()Z")
+            }.map { it.target() }.toSet()
+            val expanded = flags(calls).intersect(flags(overlay.calls())).single()
+            val width = calls.filter { it.opcode() == Opcode.INVOKESTATIC && it.type().equalsString("()F") }
+                .map { it.target() }.distinct().single().invoke(null) as Float
             check(width.isFinite() && width > minWidth)
-            check(locals[1].target().genericReturnType.typeName.endsWith("<androidx.compose.ui.unit.Dp>"))
             val navigator = marked("surface.MainSurfaceContent").calls().single {
                 it.name().equalsString("getLocalNavigator")
             }.target()
@@ -92,8 +114,8 @@ class SidebarBindings private constructor(
                 sidebarProvider(),
                 sidebarMethod, titleHeight.dp,
                 miniPlayer.invoke(null) as ProvidableCompositionLocal<Any>, bottomInset,
-                locals[0].target().invoke(null) as ProvidableCompositionLocal<Any>,
-                locals[1].target().invoke(null) as ProvidableCompositionLocal<Dp?>,
+                navigation.invoke(null) as ProvidableCompositionLocal<Any>,
+                pushWidth.invoke(null) as ProvidableCompositionLocal<Dp?>,
                 width.dp, SidebarStyle(marked("sidebar.sidebarItemStyle").target()), expanded,
                 navigator.invoke(null) as CompositionLocal<Any>,
                 loader.loadClass("com.xuncorp.voxzen.ui.navigation.Navigator").getMethod("getNavBackStack"),
@@ -115,7 +137,7 @@ private fun DesktopUi.sidebarProvider(): Site {
 
 class SidebarStyle(factory: Method) {
     val type = factory.returnType
-    val fields = type.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+    val fields = io.github.gaboron.spwhooks.ModelFields.constructorFields(type, null).toList()
     val constructor = type.declaredConstructors.single { constructor ->
         constructor.parameterTypes.toList() == fields.map { it.type }
     }

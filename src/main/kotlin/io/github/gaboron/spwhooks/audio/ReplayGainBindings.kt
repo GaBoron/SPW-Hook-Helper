@@ -16,7 +16,22 @@ class ReplayGainBindings(loader: ClassLoader) : CurrentSource(loader) {
         require(it.returnType == Void.TYPE)
     }
 
-    private val callback = loader.loadClass("${serviceType.name}\$applyReplayGain\$3")
+    private val callback = run {
+        val bytes = checkNotNull(serviceType.getResourceAsStream("/" + serviceType.name.replace('.', '/') + ".class"))
+            .use { it.readBytes() }
+        val continuation = "Lkotlin/coroutines/Continuation;"
+        val dispatch = ClassFile.of().parse(bytes).methods().single {
+            it.methodName().equalsString(refresh.name) &&
+                it.methodType().equalsString("(${itemType.descriptorString()}$continuation)Ljava/lang/Object;")
+        }
+        val constructor = dispatch.code().orElseThrow().filterIsInstance<InvokeInstruction>().single {
+            it.opcode() == Opcode.INVOKESPECIAL && it.name().equalsString("<init>") &&
+                it.type().equalsString("(${serviceType.descriptorString()}F$continuation)V")
+        }
+        loader.loadClass(constructor.owner().asInternalName().replace('/', '.')).also {
+            check(loader.loadClass("kotlin.coroutines.Continuation").isAssignableFrom(it))
+        }
+    }
     val applied = callback.getDeclaredMethod("invokeSuspend", Any::class.java).also {
         require(it.returnType == Any::class.java)
     }

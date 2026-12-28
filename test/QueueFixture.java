@@ -33,7 +33,35 @@ final class QueueFixture {
         public List<Row> f() { return x; }
     }
 
+    static class Labels {
+        final String a;
+        final String b;
+        Labels(String path, String id) {
+            b = id;
+            a = path;
+        }
+        public String x() { return a; }
+        public String y() { return b; }
+        public String unrelated() { return b.trim(); }
+        @Override public String toString() { return "Item(path=" + a + ", id=" + b + ")"; }
+    }
+
+    static class Duplicate {
+        String a, b;
+        @Override public String toString() { return "Item(id=" + a + ", id=" + b + ")"; }
+    }
+
     static void check() throws Exception {
+        var labels = new Labels("file", "key");
+        if (!ModelFields.getter(Labels.class, "id", String.class).invoke(labels).equals("key")
+                || !ModelFields.getter(Labels.class, "path", String.class).invoke(labels).equals("file"))
+            throw new AssertionError("Label binding depends on declaration or constructor order");
+        try {
+            ModelFields.field(Duplicate.class, "id", String.class);
+            throw new AssertionError("duplicate label accepted");
+        } catch (IllegalArgumentException expected) {
+            if (!expected.getCause().getMessage().contains("Duplicate label")) throw expected;
+        }
         var layout = QueueLayout.inspect(Snapshot.class, Mode.class);
         var one = new Row(5, "same");
         var two = new Row(8, "same");

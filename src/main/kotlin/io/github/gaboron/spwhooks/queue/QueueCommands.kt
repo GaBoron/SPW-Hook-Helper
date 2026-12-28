@@ -1,5 +1,6 @@
 package io.github.gaboron.spwhooks.queue
 
+import io.github.gaboron.spwhooks.Members
 import io.github.gaboron.spwhooks.SpwHooks
 import kotlin.coroutines.Continuation
 import kotlinx.coroutines.flow.StateFlow
@@ -15,12 +16,12 @@ open class QueueCommands(loader: ClassLoader) {
     protected val entryId = hooks.resolve(SpwHooks.ENTRY_KEY)
     protected val title = hooks.resolve(SpwHooks.TITLE)
     protected val artist = hooks.resolve(SpwHooks.ARTIST)
-    protected val serviceGetter = controllerType.getMethod("getService\$Voxzen_composeApp")
-    protected val remove = serviceGetter.returnType.getMethod("removeQueueEntries\$Voxzen_composeApp",
+    protected val serviceGetter = Members.internal(controllerType, "getService", loader.loadClass(SpwHooks.SERVICE))
+    protected val remove = Members.internal(serviceGetter.returnType, "removeQueueEntries", Any::class.java,
         List::class.java, Continuation::class.java)
-    protected val select = controllerType.getMethod("selectQueueEntry\$Voxzen_composeApp",
+    protected val select = Members.internal(controllerType, "selectQueueEntry", Any::class.java,
         String::class.java, Continuation::class.java)
-    protected val move = controllerType.getMethod("moveQueueEntryBefore\$Voxzen_composeApp",
+    protected val move = Members.internal(controllerType, "moveQueueEntryBefore", Any::class.java,
         String::class.java, String::class.java, Continuation::class.java)
-    protected val clear = controllerType.getMethod("clearPlaybackQueueAndAwait\$Voxzen_composeApp", Continuation::class.java)
+    protected val clear = Members.internal(controllerType, "clearPlaybackQueueAndAwait", Any::class.java, Continuation::class.java)
 }

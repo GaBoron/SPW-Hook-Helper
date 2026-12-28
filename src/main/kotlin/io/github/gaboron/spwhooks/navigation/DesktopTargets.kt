@@ -23,7 +23,7 @@ open class ModeTargets(index: HostBytecodeIndex, loader: ClassLoader) {
     protected val state = reflect(body("ModeControl").calls().single {
         it.descriptor() == "(Landroidx/compose/runtime/Composer;)" + stateClass.descriptorString()
     })
-    protected val popup = reflect(renderBody.calls().first { it.descriptor() == "()Lcom/moriafly/salt/ui/popup/PopupState;" })
+    protected val popup = reflect(renderBody.calls().distinct().single { it.descriptor() == "()Lcom/moriafly/salt/ui/popup/PopupState;" })
     protected val modes = renderMode.parameterTypes[3].enumConstants.associateBy { (it as Enum<*>).name }
     val queuePopup = DesktopDiscovery.Site(body("QueueControl.<anonymous>").calls().single {
         it.descriptor() == "(Lcom/moriafly/salt/ui/popup/PopupState;Landroidx/compose/runtime/Composer;I)V"
@@ -65,8 +65,8 @@ open class StateTargets(targets: DesktopDiscovery.NativeStateTargets, loader: Cl
     protected val mediaConstructor = methods[0].parameterTypes.single().getConstructor(*Array(6) { String::class.java })
     protected val progressConstructor = methods[2].parameterTypes.single().getConstructor(Long::class.javaPrimitiveType, Long::class.javaPrimitiveType)
     protected val states = methods[1].parameterTypes.single().enumConstants.associateBy { (it as Enum<*>).name }
-    private val times = progressConstructor.declaringClass.declaredFields.filter {
-        it.type == Long::class.javaPrimitiveType && !java.lang.reflect.Modifier.isStatic(it.modifiers)
-    }.also { check(it.size == 2 && it.all { field -> field.trySetAccessible() }) }
+    private val times = listOf("position", "duration").map {
+        io.github.gaboron.spwhooks.ModelFields.field(progressConstructor.declaringClass, it, Long::class.java)
+    }
     protected fun times(progress: Any) = LongArray(2) { times[it].getLong(progress) }
 }

@@ -2,6 +2,8 @@ package io.github.gaboron.spwhooks.playback
 
 import io.github.gaboron.spwhooks.SpwHooks
 import java.lang.reflect.Method
+import java.lang.reflect.ParameterizedType
+import io.github.gaboron.spwhooks.ModelFields
 
 private const val CONFIG = "com.xuncorp.voxzen.util.AppConfig"
 private const val CONTROLLER = SpwHooks.CONTROLLER
@@ -21,7 +23,7 @@ class PlaybackSettings(loader: ClassLoader) {
     @JvmField val speed = SpwHooks(loader).resolve(SpwHooks.SPEED)
     @JvmField val order = config.javaClass.getMethod("getLyricsRetrievalOrder")
     @JvmField val exclusive = config.javaClass.getMethod("getExclusiveProperties")
-    @JvmField val exclusiveValue = exclusive.getReturnType().getMethod("\u037f")
+    @JvmField val exclusiveValue = ModelFields.getter(exclusive.returnType, "exclusive", Boolean::class.java)
 }
 
 class OutputState(loader: ClassLoader) {
@@ -29,15 +31,16 @@ class OutputState(loader: ClassLoader) {
     @JvmField val selected = controls.javaClass.getMethod("getCurrentDeviceId")
     @JvmField val list = controls.javaClass.getMethod("getOutputDevices")
     @JvmField val outputInfo = controls.javaClass.getMethod("getPiscesInfo")
-    @JvmField val device = loader.loadClass("com.xuncorp.pisces.PiscesPlayer$\u052e")
-    @JvmField val deviceId = device.getMethod("\u037f")
-    @JvmField val available = device.getMethod("\u052a")
-    @JvmField val flags = device.getMethod("\u052c")
-    @JvmField val infoType = outputInfo.getReturnType()
-    @JvmField val rate = infoType.getMethod("\u037f")
-    @JvmField val channels = infoType.getMethod("\u0528")
-    @JvmField val depth = infoType.getDeclaredField("\u052b")
-    init { check(depth.trySetAccessible()) }
+    @JvmField val device = (list.genericReturnType as ParameterizedType).actualTypeArguments.single() as Class<*>
+    @JvmField val deviceId = ModelFields.getter(device, "id", String::class.java)
+    @JvmField val available = ModelFields.getter(device, "enabled", Boolean::class.java)
+    @JvmField val flags = ModelFields.getter(device, "flags", Int::class.java)
+    @JvmField val infoType = outputInfo.returnType
+    @JvmField val rate = ModelFields.getter(infoType, "freq", Int::class.java)
+    @JvmField val channels = ModelFields.getter(infoType, "chans", Int::class.java)
+    @JvmField val depth = ModelFields.field(infoType, "bitDepth", infoType.declaredFields.single {
+        !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type.isEnum
+    }.type)
 }
 
 class AudioSource(loader: ClassLoader) {

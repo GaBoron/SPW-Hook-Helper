@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.audio
 
 import io.github.gaboron.spwhooks.SpwHooks
+import io.github.gaboron.spwhooks.ModelFields
 import androidx.compose.runtime.snapshotFlow
 import com.xuncorp.spw.workshop.api.WorkshopApi
 import kotlinx.coroutines.flow.StateFlow
@@ -17,16 +18,10 @@ class PlayerVolume(loader: ClassLoader = WorkshopApi::class.java.classLoader) {
     private val remote = monitor.methods.single { it.name.substringBefore('$') == "getRemotePlaybackState" }
         .invoke(source) as StateFlow<*>
 
-    // SPW renames the members of Device(id, name, deviceName, enabled, default, input, flags).
-    // The default flag has no public getter. Identify both fields by their constructor values.
     private val list = (outputs.genericReturnType as ParameterizedType).actualTypeArguments.single() as ParameterizedType
     private val type = list.actualTypeArguments.single() as Class<*>
-    private val sample = type.constructors.single().newInstance("id", "", "", false, true, false, 0)
-    private fun field(kind: Class<*>, value: Any) = type.declaredFields.single {
-        it.type == kind && it.trySetAccessible() && it.get(sample) == value
-    }
-    private val id = field(String::class.java, "id")
-    private val isDefault = field(Boolean::class.java, true)
+    private val id = ModelFields.field(type, "id", String::class.java)
+    private val isDefault = ModelFields.field(type, "default", Boolean::class.java)
 
     private val config = loader.loadClass("com.xuncorp.voxzen.util.AppConfig")
     private val settings = config.getField("INSTANCE").get(null)

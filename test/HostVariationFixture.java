@@ -38,6 +38,7 @@ final class HostVariationFixture {
     static void check() throws Exception {
         Path root = Files.createTempDirectory("spw-host-variation-test-");
         try {
+            checkEvents(root);
             checkLyricsVariations(root);
             checkMixVariations(root);
             checkHostPlayerVariations(root);
@@ -47,6 +48,55 @@ final class HostVariationFixture {
             checkCombinedRealTargetsScan(root);
         } finally {
             deleteTree(root);
+        }
+    }
+
+    private static void checkEvents(Path root) throws Exception {
+        for (boolean duplicate : List.of(false, true)) {
+            var jar = new SyntheticHostBuilder();
+            jar.addClass(SpwHooks.CONTROLLER.replace('.', '/'), cw -> {
+                SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "changeSingingEnabled$newModule", "(Z)V",
+                        null, mv -> mv.visitInsn(Opcodes.RETURN));
+                if (duplicate)
+                    SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "changeSingingEnabled$another", "(Z)V",
+                            null, mv -> mv.visitInsn(Opcodes.RETURN));
+            });
+            var entity = "com/xuncorp/voxzen/data/entity/Track";
+            jar.addClass(entity, SyntheticHostBuilder::emitDefaultConstructor);
+            var repository = "moved/store/Outer$Impl";
+            jar.addClass(repository, cw -> {
+                SyntheticHostBuilder.emitKotlinMetadataD2(cw, List.of("Lcom/xuncorp/voxzen/data/repo/TrackRepo;"));
+                for (var name : duplicate ? List.of("save", "conflict") : List.of("save")) {
+                    SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, name,
+                            "([L" + entity + ";Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", null, mv -> {
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+                }
+                SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "query",
+                        "(Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;", null, mv -> {
+                    mv.visitInsn(Opcodes.ACONST_NULL);
+                    mv.visitInsn(Opcodes.ARETURN);
+                });
+            });
+            var file = jar.writeJar(root.resolve("events-" + duplicate + ".jar"));
+            try (var loader = new URLClassLoader(new URL[]{file.toUri().toURL()}, HostVariationFixture.class.getClassLoader())) {
+                if (duplicate) {
+                    for (var event : List.of(HostEvent.changeSingingEnabled, HostEvent.upsertTracks)) {
+                        try {
+                            event.resolve(loader);
+                            throw new AssertionError("ambiguous " + event);
+                        } catch (ReflectiveOperationException expected) {
+                            if (!expected.getMessage().contains("found 2")) throw expected;
+                        }
+                    }
+                } else if (!HostEvent.changeSingingEnabled.resolve(loader).getName().equals("changeSingingEnabled$newModule")
+                        || !HostEvent.upsertTracks.resolve(loader).getName().equals("save")) {
+                    throw new AssertionError("renamed events");
+                }
+                if (!HostEvent.searchTracks.resolve(loader).getName().equals("query"))
+                    throw new AssertionError("sibling event");
+            }
         }
     }
 
@@ -253,6 +303,18 @@ final class HostVariationFixture {
         });
 
         builder.addClass(media, cw -> {
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, mv -> {
+                mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+                mv.visitInsn(Opcodes.DUP);
+                mv.visitLdcInsn("Media(id=");
+                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "(Ljava/lang/String;)V", false);
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitFieldInsn(Opcodes.GETFIELD, media, "fId", "Ljava/lang/String;");
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                        "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;", false);
+                mv.visitInsn(Opcodes.ARETURN);
+            });
             SyntheticHostBuilder.emitFieldAndGetter(cw, media, "fId", "Ljava/lang/String;", "getId");
             SyntheticHostBuilder.emitFieldAndGetter(cw, media, "fTitle", "Ljava/lang/String;", "getTitle");
             SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", null, mv -> {
@@ -270,8 +332,8 @@ final class HostVariationFixture {
 
         builder.addClass(service, cw -> {
             SyntheticHostBuilder.emitDefaultConstructor(cw);
-            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "lyricsClock$lambda$0", "(L" + player + ";)J", null, mv -> {
-                mv.visitVarInsn(Opcodes.ALOAD, 0);
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "renamedClock", "(L" + service + ";)J", null, mv -> {
+                mv.visitInsn(Opcodes.ACONST_NULL);
                 mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, player, "mPos", "()J", false);
                 mv.visitInsn(Opcodes.LRETURN);
             });
@@ -309,11 +371,11 @@ final class HostVariationFixture {
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
                 mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
-                mv.visitVarInsn(Opcodes.ALOAD, 1);
-                mv.visitFieldInsn(Opcodes.PUTFIELD, prep, "fOut", mDesc);
-                mv.visitVarInsn(Opcodes.ALOAD, 0);
                 mv.visitVarInsn(Opcodes.ALOAD, 2);
                 mv.visitFieldInsn(Opcodes.PUTFIELD, prep, "fIn", mDesc);
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitVarInsn(Opcodes.ALOAD, 1);
+                mv.visitFieldInsn(Opcodes.PUTFIELD, prep, "fOut", mDesc);
                 if (prepMediaCount > 2) {
                     mv.visitVarInsn(Opcodes.ALOAD, 0);
                     mv.visitVarInsn(Opcodes.ALOAD, 3);
@@ -333,7 +395,7 @@ final class HostVariationFixture {
         builder.addClass(act, "java/lang/Object", new String[]{handoffItf}, cw -> {
             SyntheticHostBuilder.emitKotlinMetadataD2(cw, List.of(
                     "Lcom/xuncorp/pisces/automix/ActiveAutomix;",
-                    "incomingStream", "loadedNotified"));
+                    "outgoingStream", "incomingStream", "loadedNotified"));
             String sDesc = "L" + streamType + ";";
             SyntheticHostBuilder.emitFieldAndGetter(cw, act, "fA", sDesc, "getStreamA");
             SyntheticHostBuilder.emitFieldAndGetter(cw, act, "fB", sDesc, "getStreamB");
@@ -700,17 +762,17 @@ final class HostVariationFixture {
         expectFails(() -> HostUiDiscovery.discover(HostBytecodeIndex.read(dupUiBuilder.writeJar(root.resolve("ui-dup.jar")))),
                 "HostUiDiscovery duplicate root");
 
-        // DesktopHooks.NAVIGATION & PLAYER_MENU with relocated obfuscated classes under androidx/compose/ui/.
+        // DesktopHooks.NAVIGATION & PLAYER_MENU with nested classes outside Compose.
         var desktopBuilder = new SyntheticHostBuilder().addNoiseClasses("androidx/compose/ui", 3);
-        addDesktopHookClasses(desktopBuilder, "androidx/compose/ui/ObRelocNav", "androidx/compose/ui/ObRelocMenu", false);
+        addDesktopHookClasses(desktopBuilder, "relocated/nested/Outer$ObRelocNav", "relocated/nested/Outer$ObRelocMenu", false);
         Path desktopJar = desktopBuilder.writeJar(root.resolve("desktop-hooks.jar"));
         Path cacheFile = root.resolve("desktop-cache").resolve("hook-points.properties");
         try (var loader = new URLClassLoader(new URL[]{desktopJar.toUri().toURL()}, HostVariationFixture.class.getClassLoader())) {
             var coldHooks = new SpwHooks(loader, HookPointCache.at(cacheFile));
             var nav = coldHooks.resolve(DesktopHooks.NAVIGATION);
             var menu = coldHooks.resolve(DesktopHooks.PLAYER_MENU);
-            if (!"androidx.compose.ui.ObRelocNav".equals(nav.caller().getName())
-                    || !"androidx.compose.ui.ObRelocMenu".equals(menu.getDeclaringClass().getName())) {
+            if (!"relocated.nested.Outer$ObRelocNav".equals(nav.caller().getName())
+                    || !"relocated.nested.Outer$ObRelocMenu".equals(menu.getDeclaringClass().getName())) {
                 throw new AssertionError("unexpected DesktopHooks results: nav=" + nav + ", menu=" + menu);
             }
             // Warm cache hit via fresh SpwHooks + fresh HookPointCache.
@@ -887,7 +949,7 @@ final class HostVariationFixture {
 
     private static void checkAudioHooks(Path root) throws Exception {
         var builder = new SyntheticHostBuilder().addNoiseClasses("com/xuncorp/pisces/bass/impl", 3);
-        addAudioHookClasses(builder, "com/xuncorp/pisces/bass/impl/ObDecoder", false);
+        addAudioHookClasses(builder, "relocated/audio/ObDecoder", false);
         Path jar = builder.writeJar(root.resolve("audio-hooks.jar"));
         Path cacheFile = root.resolve("audio-cache").resolve("hook-points.properties");
 
@@ -896,7 +958,7 @@ final class HostVariationFixture {
             var stream = coldHooks.resolve(AudioHooks.FILE_STREAM);
             var decoder = coldHooks.resolve(AudioHooks.FILE_DECODER);
             if (!"createStream".equals(stream.getName())
-                    || !"com.xuncorp.pisces.bass.impl.ObDecoder".equals(decoder)) {
+                    || !"relocated.audio.ObDecoder".equals(decoder)) {
                 throw new AssertionError("unexpected AudioHooks: stream=" + stream + ", decoder=" + decoder);
             }
             var warmHooks = new SpwHooks(loader, HookPointCache.at(cacheFile));
@@ -907,7 +969,7 @@ final class HostVariationFixture {
 
         // Duplicate decoder -> reject.
         var dupBuilder = new SyntheticHostBuilder();
-        addAudioHookClasses(dupBuilder, "com/xuncorp/pisces/bass/impl/ObDecoder", true);
+        addAudioHookClasses(dupBuilder, "relocated/audio/ObDecoder", true);
         Path dupJar = dupBuilder.writeJar(root.resolve("audio-hooks-dup.jar"));
         try (var loader = new URLClassLoader(new URL[]{dupJar.toUri().toURL()}, HostVariationFixture.class.getClassLoader())) {
             expectFails(() -> new SpwHooks(loader).resolve(AudioHooks.FILE_DECODER), "AudioHooks duplicate decoder");

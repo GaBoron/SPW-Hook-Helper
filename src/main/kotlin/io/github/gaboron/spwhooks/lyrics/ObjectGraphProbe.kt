@@ -17,10 +17,14 @@ object ObjectGraphProbe {
         val queue = ArrayDeque<Node>()
         val visited = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
         roots.forEach { queue.add(Node(it, 0)) }
+        var match: Any? = null
         while (queue.isNotEmpty()) {
             val (value, depth) = queue.removeFirst()
             if (!visited.add(value)) continue
-            if (matches(value)) return value
+            if (matches(value)) {
+                if (match != null) return null
+                match = value
+            }
             if (depth >= maxDepth) continue
 
             classHierarchy(value.javaClass).flatMap { it.declaredFields.asSequence() }
@@ -34,7 +38,7 @@ object ObjectGraphProbe {
                     if (mayTraverse(nested.javaClass)) queue.add(Node(nested, depth + 1))
                 }
         }
-        return null
+        return match
     }
 
     private fun classHierarchy(type: Class<*>): Sequence<Class<*>> = generateSequence(type) { current ->

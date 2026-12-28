@@ -14,7 +14,7 @@
 | `SpwHooks(loader, cache)` | 为支持持久化的解析器启用点位缓存 |
 | `resolve(point)` | 解析 `SpwHooks.Point<T>`，返回对应类型的结果 |
 | `SpwHooks.Point<T>` | 定义自有解析点位；使用对象身份作为内存缓存键 |
-| `HostEvent` | 按完整 JVM 签名定位已定义的宿主事件方法 |
+| `HostEvent` | 按事件语义定位方法，校验 JVM 签名、声明类型及相关调用关系 |
 | `Members.method(...)`、`Members.field(...)` | 按类名、成员名及 JVM 描述符精确解析方法或字段 |
 | `SpwHooks.VERSION`、`SpwHooks.HOST_VERSION` | 获取 Helper 版本和目标宿主版本 |
 
@@ -167,14 +167,20 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 - 注册 Hook 前检查权限（例如 `PluginPermission.CLASS_TRANSFORM`）。Helper 不负责申请权限、调用业务回调或维护注册句柄。
 - 对照签名和调用方确认目标，无法可靠定位时拒绝 Hook，不选取不明确的候选。
 - 在插件初始化或后台线程完成解析，停用时释放注册句柄和插件持有的解析对象。
-- 宿主版本对应的 Helper 标签与插件 Gradle 依赖版本应一致。CI 中将 Helper 按标签检出至 `.spw-helper`，本地构建仍可直接使用相邻源码检出。
+- CI 和发行构建锁定已验证的 Helper 版本。本地联合开发可使用相邻源码检出。
 
 ## 宿主变化与扫描失败边界
 
-各点位解析器仅容忍其自身约定范围内的混淆与结构无关变化，遇到歧义或契约破坏时统一拒绝绑定：
+版本号用于标识验证基准、诊断和缓存失效。解析器使用可验证的结构契约，保留有明确语义的宿主入口、框架类型及必要的 JVM 参数约定。下列规则依赖宿主仍保留相应的元数据、调用关系或字段标签。编译器移除这些证据后，受影响的解析器可能拒绝绑定。
+
+桌面、侧栏、曲库事件和音源等归档查询共享按宿主类隔离的内存索引。第一次查询扫描可读的宿主 JAR，仅保留候选路径，按需解析候选字节码。已缓存的桌面调用方、菜单和解码器会复查对应方法体。缓存格式变化后首次使用会重新定位。
 
 | 点位类别 | 支持的变化 | 明确拒绝的情形 |
 | --- | --- | --- |
+| `HostEvent`、队列命令 | Kotlin 模块后缀变化、仓库重命名、搜索和选曲回调重排 | 同签名方法无法通过仓库元数据、搜索效果注册、状态写入或播放调用链唯一确认 |
+| `QueueLayout`、媒体、进度、输出设备、`NebulaAccess` | 从数据类生成的字符串拼接字节码读取语义标签，再核对字段类型与直接 getter，允许字段和方法重排 | 标签重复、字段类型不符、多个直接 getter 或无法确认字段来源 |
+| `AudioHooks.SOURCE`、`ReplayGainBindings` | 通过音频流类型关系、协程构造及播放器调用定位，允许混淆符号和协程编号变化 | 活跃流、文件流、句柄、增益回调或播放器增益方法不唯一 |
+| `SidebarSymbols`、`SidebarBindings`、曲库索引 | Compose 跟踪标记、列表调用方、转发方法、泛型状态和构造参数关系，允许嵌套类及成员重排 | 侧栏行转发链、布局签名、状态来源或分组键无法确认 |
 | `lyrics.NativeLyricsTarget` | 宿主类与方法名混淆、成员重排、无关重载与干扰类 | 缺少或存在多个 `PlayerLyrics → LyricsContainer` 调用点、调用方式非 `INVOKESTATIC`、默认参数掩码非 `0`、`@Metadata` 时钟参数顺序变化 |
 | `audio.MixTargets` | `AutomixController` / `AutomixExecutionEngine` / `PreparedAutomix` / `ActiveAutomix` 内部名混淆、构造字段重排、干扰类 | 任一核心类缺失或重复、曲目/时长/音频流字段数量不唯一、目标类加载器缺失宿主类 |
 | `compose.HostPlayerTarget` / `compose.NativePlayerTarget` | Composable 类/方法名混淆、干扰类、`PlayerSheetContent` 或 `PlayerBottomSheet` lambda 调用位置 | `MainSurface` / `PlayerScreen` 或调用点缺失/重复、签名变化、默认参数掩码非 `0` |
@@ -189,7 +195,7 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 ## 验证与排查
 
 - `gradle verifyPoints --no-daemon` / `gradle build --no-daemon`：无需本机 SPW JAR，运行内置队列、缓存、扫描隔离及基于 ASM 合成宿主 JAR 的点位变化与单次遍历基准校验；合成验证不替代真实 SPW 宿主上的实机兼容验证。
-- `gradle build --no-daemon "-PspwArchive=C:\path\to\spw-host.jar"`：额外验证指定宿主归档的签名与结构；不代替宿主内实际 Hook 注册测试。
+- `gradle build --no-daemon "-PspwArchive=C:\path\to\spw-host.jar"`：额外验证指定宿主归档中的事件、媒体、队列、侧栏、音源、设备、标签、混音、歌词与播放器点位。实际 Hook 注册和运行效果仍需在宿主内验证。
 - 构建时找不到 Helper：确认源码检出位置或本地 Maven 版本、`hookVersion` 与检出标签一致。
 - Hook 定位失败：核对实际宿主构建、权限及异常中的点位标识。可按上文清理相关缓存并重试。
 - 插件包内找不到类：检查 `.spmod` 的 `classes/io/github/gaboron/spwhooks/` 与 `classes/META-INF/spw-hook-helper.kotlin_module` 是否存在。

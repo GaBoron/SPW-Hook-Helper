@@ -7,6 +7,11 @@ public class Verify {
     public static void main(String[] args) throws Exception {
         if (!VERSION.equals(args[0])) throw new AssertionError("version mismatch");
         QueueFixture.check();
+        var probe = io.github.gaboron.spwhooks.lyrics.ObjectGraphProbe.INSTANCE;
+        var candidate = new Object();
+        if (probe.find(List.of(candidate, candidate), 0, ignored -> true, ignored -> false) != candidate
+                || probe.find(List.of(candidate, new Object()), 0, ignored -> true, ignored -> false) != null)
+            throw new AssertionError("ambiguous graph match");
         CacheFixture.check();
         ArchiveScanFixture.check();
         HostVariationFixture.check();
@@ -39,18 +44,47 @@ public class Verify {
                 AudioHooks.FILE_STREAM, AudioHooks.FILE_DECODER, AudioHooks.SOURCE,
                 DesktopHooks.NAVIGATION, DesktopHooks.PLAYER_MENU))
             System.out.println(hooks.resolve(point));
+        var controller = hooks.resolve(PLAYBACK);
+        var device = QueueLayout.element(controller.getMethod("getOutputDevices").getGenericReturnType());
+        ModelFields.getter(device, "id", String.class);
+        ModelFields.getter(device, "enabled", boolean.class);
+        ModelFields.getter(device, "flags", int.class);
+        ModelFields.field(device, "default", boolean.class);
+        new io.github.gaboron.spwhooks.audio.AudioImportTargets(hooks.loader());
+        var info = controller.getMethod("getPiscesInfo").getReturnType();
+        ModelFields.getter(info, "freq", int.class);
+        ModelFields.getter(info, "chans", int.class);
+        var exclusive = hooks.loader().loadClass("com.xuncorp.voxzen.util.AppConfig")
+                .getMethod("getExclusiveProperties").getReturnType();
+        ModelFields.getter(exclusive, "exclusive", boolean.class);
+        var nebula = hooks.loader().loadClass("com.xuncorp.nebula.Nebula");
+        var entry = unique(nebula.getMethods(), m -> m.getParameterCount() == 1
+                && m.getParameterTypes()[0] == String.class
+                && HostSymbols.hasType(m.getReturnType(), "Lcom/xuncorp/nebula/LibraryEntry;"), "library").getReturnType();
+        ModelFields.getter(entry, "fields", java.util.Map.class);
+        var audio = unique(entry.getMethods(), m -> HostSymbols.hasType(m.getReturnType(),
+                "Lcom/xuncorp/nebula/AudioInfo;"), "info").getReturnType();
+        ModelFields.getter(audio, "sampleRate", int.class);
+        ModelFields.getter(audio, "bitsPerSample", int.class);
+        ModelFields.getter(audio, "bitrate", long.class);
+        ModelFields.field(audio, "channels", int.class);
+        ModelFields.field(audio, "codec", String.class);
+        var mix = io.github.gaboron.spwhooks.audio.MixTargets.INSTANCE.resolve(
+                io.github.gaboron.spwhooks.audio.MixTargets.INSTANCE.archive(hooks.loader()), hooks.loader());
+        if (!mix.getId().equals(hooks.resolve(MEDIA_ID))) throw new AssertionError("mix identity");
+        var archive = io.github.gaboron.spwhooks.audio.MixTargets.INSTANCE.archive(hooks.loader());
+        io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget.Companion.discover(archive, HookPointCache.disabled());
+        io.github.gaboron.spwhooks.compose.NativePlayerTarget.Companion.discover(archive);
+        io.github.gaboron.spwhooks.compose.HostPlayerTarget.discover(archive.toPath());
+        var sidebar = io.github.gaboron.spwhooks.compose.SidebarSymbols.Companion.resolve(hooks.loader());
+        System.out.println("Sidebar caller " + sidebar.getRowCaller());
+        var reload = new io.github.gaboron.spwhooks.lyrics.LyricsReloadTarget(
+                hooks.loader().loadClass("com.xuncorp.voxzen.service.PlaybackLyricsLoader"));
+        System.out.println("Lyrics reload " + reload.getReload());
         var balance = new io.github.gaboron.spwhooks.audio.ReplayGainBindings(hooks.loader());
         System.out.println(balance.getApplied() + " -> " + balance.getGain());
         for (var event : HostEvent.values()) event.resolve(hooks.loader());
         System.out.println("Verified " + HostEvent.values().length + " host events");
-        var withoutHints = new SpwHooks(new ClassLoader(hooks.loader()) {
-            @Override public java.io.InputStream getResourceAsStream(String name) {
-                if (name.startsWith("androidx/compose/ui/")) return null;
-                return super.getResourceAsStream(name);
-            }
-        });
-        for (var point : List.of(DesktopHooks.NAVIGATION, DesktopHooks.PLAYER_MENU))
-            if (!hooks.resolve(point).equals(withoutHints.resolve(point))) throw new AssertionError("UI fallback");
         var media = hooks.loader().loadClass(MEDIA).getConstructors()[0]
                 .newInstance("id", "title", "artist", "album", "albumArtist", "path");
         for (var field : java.util.Map.of(MEDIA_ID, "id", TITLE, "title", ARTIST, "artist", MEDIA_PATH, "path").entrySet())

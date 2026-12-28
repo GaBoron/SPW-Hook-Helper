@@ -6,7 +6,8 @@ import java.lang.classfile.ClassFile
 import java.lang.classfile.MethodModel
 import java.lang.classfile.instruction.ConstantInstruction
 import java.lang.classfile.instruction.InvokeInstruction
-import java.lang.invoke.MethodType
+import io.github.gaboron.spwhooks.Members
+import io.github.gaboron.spwhooks.HostSymbols
 import java.lang.reflect.Method
 import java.net.JarURLConnection
 import java.util.jar.JarFile
@@ -28,7 +29,7 @@ class DesktopUi @JvmOverloads constructor(
         val connection = resource.openConnection() as JarURLConnection
         connection.useCaches = false
         val identity = cache.identityOf(host)
-        methods = connection.jarFile.use { jar -> desktopMethods(jar, cache, identity) }
+        methods = connection.jarFile.use { jar -> desktopMethods(host, jar, cache, identity) }
     }
 
     fun marked(name: String): MethodModel {
@@ -39,9 +40,7 @@ class DesktopUi @JvmOverloads constructor(
     }
 
     private fun resolve(owner: String, name: String, descriptor: String): Method {
-        val type = MethodType.fromMethodDescriptorString(descriptor, loader)
-        return Class.forName(owner.replace('/', '.'), false, loader)
-            .getDeclaredMethod(name, *type.parameterArray()).also { check(it.trySetAccessible()) }
+        return Members.method(loader, owner, name, descriptor)
     }
     fun MethodModel.target() = resolve(owner(), methodName().stringValue(), methodType().stringValue())
     fun InvokeInstruction.target() = resolve(owner().asInternalName(), name().stringValue(), type().stringValue())
@@ -50,13 +49,14 @@ class DesktopUi @JvmOverloads constructor(
     fun MethodModel.calls() = code().get().filterIsInstance<InvokeInstruction>()
 
     private fun desktopMethods(
+        host: Class<*>,
         jar: JarFile,
         cache: HookPointCache,
         identity: HookPointCache.HostIdentity?,
     ): List<MethodModel> {
         val parser = ClassFile.of()
         val prefix = "com.xuncorp.voxzen.ui.$section."
-        val pointId = "compose.desktopUi.$section"
+        val pointId = "compose.desktopUi.all.$section"
         if (identity != null) {
             val cachedEntries = cache.read(identity, pointId, ENTRY_LIST_CODEC)
             if (cachedEntries != null) {
@@ -65,17 +65,11 @@ class DesktopUi @JvmOverloads constructor(
                 cache.invalidate(pointId)
             }
         }
-        // These desktop surfaces are relocated into Compose UI in SPW.
-        val directory = when (section) {
-            "main", "player.popup", "player.queue", "screen.audioengine",
-            "screen.track", "screen.artist", "screen.album" -> "androidx/compose/ui/"
-            else -> prefix.replace('.', '/')
-        }
         val matchedEntries = mutableListOf<String>()
         val result = mutableListOf<MethodModel>()
-        for (entry in jar.entries()) {
-            if (!entry.name.startsWith(directory) || !entry.name.endsWith(".class") ||
-                entry.name.lastIndexOf('/') != directory.lastIndex || '$' in entry.name) continue
+        for (path in HostSymbols.uiEntries(host, prefix)) {
+            val entry = checkNotNull(jar.getJarEntry(path))
+            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
             val bytes = jar.getInputStream(entry).use { it.readBytes() }
             if (prefix in bytes.toString(Charsets.ISO_8859_1)) {
                 matchedEntries += entry.name

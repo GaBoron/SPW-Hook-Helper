@@ -1,17 +1,26 @@
 package io.github.gaboron.spwhooks.library
 
+import io.github.gaboron.spwhooks.HostSymbols
+import io.github.gaboron.spwhooks.HostSymbols.Role
+import java.lang.reflect.Modifier
 import kotlin.coroutines.Continuation
 
 private const val TRACK = "com.xuncorp.voxzen.data.entity.Track"
-private const val TRACK_REPOSITORY = "androidx.compose.ui.\u056a"
 private const val PLAYLIST = "com.xuncorp.voxzen.data.entity.Playlist"
-private const val PLAYLIST_REPOSITORY = "androidx.compose.ui.\u0b88"
-private const val OBFUSCATED_FIRST = "\u037f"
 
 class TrackRows(private val loader: ClassLoader) {
     private fun type(name: String) = loader.loadClass(name)
-    val repo = type("${TRACK_REPOSITORY}\$${OBFUSCATED_FIRST}").getMethod(OBFUSCATED_FIRST).invoke(null)
-    val method = repo.javaClass.getMethod(OBFUSCATED_FIRST, Continuation::class.java)
+    private val repository = HostSymbols.original(loader, Role.TRACK)
+    private val companionType = repository.declaredFields.single {
+        Modifier.isStatic(it.modifiers) && HostSymbols.hasType(it.type, "Lcom/xuncorp/voxzen/data/repo/TrackRepo\$Companion;")
+    }.type
+    val repo = companionType.declaredMethods.single {
+        Modifier.isPublic(it.modifiers) && Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && it.returnType == repository
+    }.invoke(null)
+    val method = repository.declaredMethods.single {
+        Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) && it.returnType == Any::class.java &&
+            it.parameterTypes.singleOrNull() == Continuation::class.java
+    }
     val model = type(TRACK)
     val id = model.getMethod("getId")
     val gain = model.getMethod("getReplayGain")
@@ -29,11 +38,18 @@ class TrackRows(private val loader: ClassLoader) {
 
 class PlaylistRows(private val loader: ClassLoader) {
     private fun type(name: String) = loader.loadClass(name)
-    val repository = type(PLAYLIST_REPOSITORY)
-    val lazyRepo = repository.getMethod("\u0528").invoke(null) as Lazy<*>
-    val repo = lazyRepo.value ?: error("Playlist repository unavailable")
-    val flow = repository.getMethod(OBFUSCATED_FIRST)
-    val membership = repository.getMethod("\u0528", String::class.java)
+    val repository = HostSymbols.original(loader, Role.PLAYLIST)
+    val lazyRepo = repository.declaredMethods.single {
+        Modifier.isPublic(it.modifiers) && Modifier.isStatic(it.modifiers) &&
+            it.returnType == Lazy::class.java && it.parameterCount == 0
+    }.invoke(null) as Lazy<*>
+    val repo = repository.cast(checkNotNull(lazyRepo.value))
+    private fun stream(result: String, vararg parameters: Class<*>) = repository.declaredMethods.single {
+        Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) &&
+            it.parameterTypes.contentEquals(parameters) && it.genericReturnType.typeName == "kotlinx.coroutines.flow.Flow<$result>"
+    }
+    val flow = stream("java.util.List<$PLAYLIST>")
+    val membership = stream("com.xuncorp.voxzen.data.entity.PlaylistWithOrderedTracks", String::class.java)
     val model = type(PLAYLIST)
     val id = model.getMethod("getId")
     val title = model.getMethod("getTitle")
