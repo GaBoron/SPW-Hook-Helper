@@ -161,9 +161,24 @@ println(routes.rowCaller.name)
 
 `routeRow` 是侧栏行方法，`rowCaller` 是调用它的类；`navigator` 是宿主 Navigation CompositionLocal。 `isSettings(item)` 判断是否为实际设置路由，不是判断标题文本等于“设置”。
 
-`SidebarSymbols.resolve(loader)` 返回路由项、行 owner、调用方、布局、度量和页面类型。 `SidebarBindings.resolve(ui, minWidth)` 则进一步提供侧栏 surface/content/background/provider、导航和布局 CompositionLocal、标题高度、展开宽度、样式及展开状态。 `minWidth` 为最小宽度参数（浮点数）；调用 `isExpanded(state)` 需传实际宿主状态对象。
+`SidebarSymbols.resolve(loader)` 返回路由项、行 owner、调用方、布局、度量和页面类型。 `SidebarBindings.resolve(ui, minWidth)` 则进一步提供侧栏 surface/content/background/provider、导航和布局 CompositionLocal、标题高度、展开宽度、样式及展开状态。 `minWidth` 是校验宿主宽度的下限（实际宽度必须有限且大于该值），而不是修改侧栏宽度的设置；调用 `isExpanded(state)` 需传实际宿主状态对象。
 
-`SidebarStyle(factory)` 解析实际样式构造参数和字段；`LayoutNodes` 提供 Compose 布局基础绑定。不要随意复用另一版本的位置编号或改写宿主全局 CompositionLocal。
+`SidebarStyle(factory)` 的 type、fields、constructor 构成实际样式模型的结构；Helper 核对字段顺序与构造参数类型，并要求模型含两个 TextStyle 字段。子类如果要复制样式，应保留未修改字段，不直接依赖旧版本的字段位置。
+
+### 侧栏配置生命周期
+
+`SidebarBindings.isEnablingPlugin()` 是 Composable 方法，从当前 Navigator 的路由栈判断宿主是否正在呈现启用插件的页面。若插件修改侧栏或导航，应保留这个宿主页面的原有行为。
+
+`DesktopUi.iconSpacer()` 根据 SidebarItemLayout 中唯一的 Spacer 调用获取 Site，适合定位图标与文字之间的间距；需要 `DesktopUi(host, "main")` 中的侧栏标记。
+
+`LayoutNodes` 的受保护成员包括：
+
+- node、children：LayoutNode 类型及节点子项 getter。
+- attached、deactivated：节点是否附着、是否停用状态。
+- read、write：Modifier 读取与修改。
+- semantics：语义配置 getter。
+
+操作布局前先确认节点仍属于当前组合且未停用，保留宿主原有 Modifier 语义；不能将 LayoutNode 对象保留到下次窗口重建。
 
 ## 播放栏相关入口
 
@@ -181,7 +196,29 @@ val volume = VolumeTargets.resolve(host)
 
 `PlayerBarTargets` 含 `site`、导航 CompositionLocal、Sheet 及 toggle 方法；`capsule`、`expandedTime`、`uiArtist` 是可选绑定。 `playerBarExpandedTime(host)` 定位展开播放器时间文本，`playerBarMenu(host)` 定位菜单。
 
-`SeekTargets` 含进度表面、悬停状态构造、毫秒 getter 和可选时间格式化方法。 `VolumeTargets` 含音量表面调用点及输出设备方法。 `ProgressTargets`、`QueuePopup`、`PopupGlass` 供子类访问相关弹层和状态成员。`lyricsSubmenu()` 解析播放器歌词子菜单方法，`playerSheetSite()` 定位播放器底部 Sheet 调用点。
+### 进度和悬停预览
+
+`SeekTargets.surfaceSite` 对应悬停浮层内容中的 Surface 调用；hoverStateFactory 是非 Composable 的悬停状态构造方法。timeMsGetter 从实际悬停状态读取毫秒位置，formatTime 是可选的宿主时间格式化方法。
+
+`ProgressTargets.site` 对应 MiniTimeSeekbar，公开 setter 的实际参数为 MutableFloatState 和 Float，返回 Kotlin Unit。它更新父级绘制比例，不等同于实际跳转命令。需要实现拖动预览时，不要每一帧把预览的位置写入播放引擎作为已确认的 seek。
+
+### 音量浮层
+
+`VolumeTargets.site` 特意将 VolumeItem 的目标限定在播放器音量浮层的内容 lambda。相同的 VolumeItem 也被音频设置页调用，因此全局替换可能导致设置页重复出现设备控件。devices 是 DevicesItem 的方法，供实际 UI 渲染使用。
+
+### 队列浮层
+
+`QueuePopup.site` 是队列弹窗的实际目标与调用方；受保护的 position 是可选定位提供器方法，nativeContent、row、clear 分别为原生内容、队列行和清除队列的回调点。player、queue 及 layout 提供实际播放器和队列状态；play 是按位置播放方法。
+
+只有在用户明确点击相应操作时才提交队列变更。渲染浮层不应触发实际播放、清空或顺序调整。
+
+### 菜单与材质
+
+`lyricsSubmenu(): Method` 识别接受 Function0、Boolean、PopupMenuScope 的原生子菜单构建方法。该点位适合在宿主已经加入原菜单项之后追加自己的菜单项；它不是完整菜单页面。
+
+`playerSheetSite(): Site` 定位 Salt UI BottomSheetScaffold 对应调用，能够观察宿主 Sheet，即使内容由其他插件提供。
+
+`PopupGlass(loader)` 是受保护的弹窗材质绑定基类，backdrop、children 为宿主材质和菜单子项裁切相关 CompositionLocal，source、surfaces、properties、density 访问对应玻璃源及表面信息。材质对象关联当前组合；不拥有宿主全局材质资源。
 
 这些是宿主特定结构，获取反射对象不代表设置更改已经执行。若要主动调整音量或播放进度，请使用对应的播放控制能力。
 
@@ -210,4 +247,22 @@ val openSettings: () -> Unit = navigation.open(Screen.Settings)
 
 `HostBytecodeIndex.read(host)` 建立宿主字节码索引，`HostUiDiscovery.discover(index)` 查找页面、导航、窗口、返回及入口调用；`HostPlayerMenuDiscovery.discover(loader)` 查找菜单目标。目标描述符可缓存，绑定运行时仍需核对实际签名。
 
-`DesktopDiscovery`、`EntryBindings`、`PageTargets`、`StateTargets`、`ModeTargets`、`MenuBindings` 和 `TrackFields` 提供更低层的 UI 定位、页面状态、播放模式与菜单字段。部分为基类的受保护成员，需要通过继承实现具体业务，不能从外部直接读取。用这些入口实现特殊 UI 时，先确认需求是否已经可以用上面的公开入口满足。
+### 页面注册与导航上下文
+
+`EntryBindings(loader, routeType, navigatorType)` 的 entryBuilder 是页面入口构建方法。子类还可访问 configPage(id)、navigate、back、backStack，以及 Nav3 的入口提供器、内容键、metadata、getContent、copyProvider 等绑定。
+
+它们对应的是实际的 Navigation3 页面注册内容，修改时应保留原路由及来源上下文。`basicScreen(screenOwner): Method` 按明确的 Modifier、页面内容回调、字符串标题、BasicScreenStyle、Composer 和编译器尾部参数签名定位基础页面组件。
+
+`PageTargets(targets, loader)` 接收 DesktopDiscovery.discoverUi 返回的 UiTargets；其受保护成员已将 entryBuilder、sidebarLayout、导航、窗口状态、导航栈与 locals 描述符转换为实际的 Java 反射对象。configPage(id) 创建插件配置路由值，不会自动打开它。
+
+### 状态与模式
+
+`StateTargets(targets, loader)` 接收 DesktopDiscovery.discoverState 的结果。受保护成员包括 methods（实际 setter）、flows（对应 MutableStateFlow）、mediaConstructor、progressConstructor 和 states 枚举映射；times(progress) 从进度对象按语义读取 position、duration。修改本地展示时不应随意写入宿主全局状态流。
+
+`ModeTargets(index, loader)` 包含公开 mode 与 queuePopup 调用点；受保护成员 renderBody、renderMode、stateClass、state、popup、modes 提供模式渲染、图标状态与弹窗绑定。它描述 UI 控件结构，不是切换播放模式的公开命令；主动切换使用 PlaybackModes。
+
+### 菜单使用的播放数据
+
+`MenuBindings(loader, playerState)` 接收一个返回播放状态 StateFlow 的真实静态方法。子类可通过受保护的 media、playbackState、lyrics 延迟读取当前媒体、播放器状态和歌词内容流。歌词服务的实例访问只在读取 lyrics 时发生，可能触发宿主初始化。无需歌词的菜单不要提前读取它。
+
+`TrackFields(builder)` 从实际菜单构建方法的第一个形参定位 Track 类型，提供 album、albumArtist getter。输入必须是这个实际 Track 实例，不是媒体队列条目。

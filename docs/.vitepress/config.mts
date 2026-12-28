@@ -1,5 +1,8 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import { fileURLToPath } from 'node:url'
+import { sections } from './pages.mjs'
+import { machineDocsDevPlugin, writeMachineDocs } from './llms.mjs'
 
 const repo = 'https://github.com/GaBoron/SPW-Hook-Helper'
 
@@ -8,7 +11,19 @@ export default withMermaid(defineConfig({
   title: 'SPW Hook Helper',
   description: 'SPW 宿主点位解析、校验与缓存的开发者文档',
   base: '/SPW-Hook-Helper/',
-  srcDir: '.site-content',
+  srcDir: '..',
+  srcExclude: ['README.md', 'docs/.vitepress/**', 'docs/.site-content/**', 'src/**', 'test/**'],
+  rewrites: { 'docs/index.md': 'index.md' },
+  vite: {
+    plugins: [machineDocsDevPlugin()],
+    resolve: {
+      alias: [
+        { find: /^vue\/server-renderer$/, replacement: fileURLToPath(import.meta.resolve('vue/server-renderer')) },
+        { find: /^vue$/, replacement: fileURLToPath(import.meta.resolve('vue/dist/vue.runtime.esm-bundler.js')) },
+      ],
+    },
+  },
+  async buildEnd(config) { await writeMachineDocs(config.outDir) },
   cleanUrls: false,
   lastUpdated: false,
   head: [
@@ -21,35 +36,7 @@ export default withMermaid(defineConfig({
       { text: 'API 参考', link: '/HOOKS' },
       { text: '发行版本', link: repo + '/releases' },
     ],
-    sidebar: [
-      {
-        text: '入门',
-        items: [
-          { text: '接入指南', link: '/docs/getting-started' },
-          { text: '第一次 Hook', link: '/docs/first-hook' },
-          { text: '定位原理与兼容性', link: '/docs/resolution' },
-          { text: '缓存与批量扫描', link: '/docs/cache' },
-        ],
-      },
-      {
-        text: 'API 参考',
-        items: [
-          { text: '接口索引', link: '/HOOKS' },
-          { text: '播放与媒体状态', link: '/docs/api-playback' },
-          { text: '队列与曲库', link: '/docs/api-library' },
-          { text: '歌词与音频', link: '/docs/api-lyrics-audio' },
-          { text: '导航与 Compose 界面', link: '/docs/api-navigation-ui' },
-        ],
-      },
-      {
-        text: '维护',
-        items: [
-          { text: '开发与验证', link: '/docs/development' },
-          { text: '常见问题', link: '/docs/troubleshooting' },
-          { text: '第三方声明', link: '/THIRD_PARTY_NOTICES' },
-        ],
-      },
-    ],
+    sidebar: sections,
     outline: { level: [2, 3], label: '本页目录' },
     search: {
       provider: 'local',

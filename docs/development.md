@@ -42,11 +42,11 @@ GitHub Actions 在提交或适用的 PR 上编译、运行 `verifyPoints` 并生
 
 ## 文档站
 
-文档站从仓库中的 Markdown 生成。使用 Node.js 24 在仓库根目录执行：
+文档站直接使用仓库中的 VitePress Markdown；侧栏顺序和纯文本文档索引统一定义在 `docs/.vitepress/pages.mjs`。新增页面时将其加入对应分组。使用 Node.js 24 在仓库根目录执行：
 
 ```powershell
 npm --prefix docs ci
 npm --prefix docs run dev
 ```
 
-构建静态站点使用 `npm --prefix docs run build`，预览使用 `npm --prefix docs run preview`。修改专题文档、`HOOKS.md` 或站点配置后，GitHub Actions 会自动构建并发布 GitHub Pages。
+构建静态站点使用 `npm --prefix docs run build`，预览使用 `npm --prefix docs run preview`。修改专题文档、`HOOKS.md` 或站点配置后，GitHub Actions 会自动构建并发布 GitHub Pages。同一轮构建也生成 `llms.txt` 和 `llms-full.txt`，无需单独维护其内容。

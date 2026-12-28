@@ -13,7 +13,7 @@
 | `MediaSession`、<br>`MediaDisplay`、<br>`SessionBindings` | 系统媒体会话、元数据及时间线 |
 | `QueueInsertion`、`TogetherBindings` | 队列插入与一起听会话 |
 
-根包的 `SpwHooks` 还提供播放控制器、服务字段、媒体 ID、路径、标题、歌手及歌词时钟等常用反射点位。命令及事件方法统一见 [HostEvent.java](../src/main/java/io/github/gaboron/spwhooks/HostEvent.java)。
+根包的 `SpwHooks` 还提供播放控制器、服务字段、媒体 ID、路径、标题、歌手及歌词时钟等常用反射点位。命令及事件方法统一见 [HostEvent.java](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/java/io/github/gaboron/spwhooks/HostEvent.java)。
 
 ## 读取播放进度
 
@@ -149,28 +149,91 @@ val replayGainEnabled =
 
 ## 命令事件与控制绑定
 
-`HostEvent.resolve(loader): Method` 支持下列事件组：
-
-- 播放服务：`play`、`pause`、`previous`、`next`、`prepare`。
-- 队列：`clearPlaybackQueue`、`playMusicAt`、`moveMediaItem`、`setPlaybackQueue`、`addToPlay`、`addToPlayNext`、`removeMediaItems`、`selectQueueEntry`、`moveQueueEntryBefore`。
-- 控制器：`changePlaybackMode`、`releaseAudioEngine`、`stop`、`changeVolume`、`changeSpeed`、`changeGain`、`changeAutoMixEnabled`、`changeSingingEnabled`、`changeDevice`。
-- 界面与配置：`updatePlaybackScreenLyricsVisible`、`setDesktopLyrics`、`updateMainWindowVisible`、`navigate`、`replace`、`back`、`forward`、`expandPlayer`、`collapsePlayer`、`playSelection`、`openSearch`、`closeSearch`。
-- 曲库：`upsertTracks`、`removeTracks`、`searchTracks`、`upsertPlaylist`、`updatePlaylist`、`addPlaylistTracks`。
-
-静态调用传 `null` 接收者，实例方法需要匹配声明类型的宿主实例。特别是暂停和播放的 HostEvent 属于 PlaybackService，不能拿 PlaybackController 当作接收者。挂起函数需要真实的 Continuation，不能按普通同步函数调用。
-
-`Transport.resolve(type)` 将符合签名的控制方法映射到 `Transport` 枚举，`localPlaybackMethods(type)` 返回设置队列、指定位置播放等本地播放入口。它们适合批量监听，而不是直接执行所有得到的方法。
+全部命令的接收者、参数和行为边界见[宿主命令与事件](api-events.md)。
 
 `QueueInsertion(loader)` 提供受保护的媒体构造器、插入方法和插入位置枚举，以及播放器实例；使用时应保留已有媒体身份和队列语义。
 
 `PlayerControls(loader)` 是用于继承的绑定基类，控制器、配置、队列、音量、倍速与模式成员主要为 `protected`，并不提供一套现成的播放器控制页面。
 
+## PlaybackState：导航栈与播放角色
+
+`PlaybackState.controller(loader)` 返回播放器控制器单例；`stateValue(loader)` 返回 StateFlow 的 getValue 反射方法。它们用来读取已存在的宿主状态，不是启动另一套播放器。
+
+`stack(loader)` 返回 Navigator 的导航栈 getter，传入实际导航器实例；`routeName(route)` 返回路由简单类名。 `ownership(loader)` 返回播放所有权的 ScalarBindings，对应角色键为 role。
+
+```kotlin
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.playback.PlaybackState
+
+val ownership = PlaybackState.ownership(
+    WorkshopApi::class.java.classLoader
+)
+val role = ownership.bindings["role"]
+    ?.invoke(ownership.target) as? Enum<*>
+println(role?.name)
+```
+
+角色与音频源、当前设备是三个不同的状态。远程监听者不一定拥有本地播放控制权。
+
+## 继承基础绑定
+
+`PlayerControls`、`ArtworkBindings`、`SessionBindings` 等基础类型把已解析的成员声明为 protected。它们提供构造块，不提供完成业务的公开方法。子类只暴露实际需要的能力。
+
+```kotlin
+import io.github.gaboron.spwhooks.playback.PlayerControls
+
+class VolumeReader(loader: ClassLoader) : PlayerControls(loader) {
+    fun readVolume(): Float =
+        getVolume.invoke(config) as Float
+}
+```
+
+这段示例仅说明 protected 的使用。PlayerControls 初始化还会解析队列及播放模式等依赖；仅需读音量时，优先选公开封装 PlayerVolume，避免让不相关点位影响简单功能。
+
 ## 封面、系统媒体会话与一起听
 
-`ArtworkBindings(loader)` 提供 `update` 封面更新方法，以及受保护的 Bitmap 引用计数、构造、流和局部更新成员。子类需要严格管理借用与持有的引用，不能释放宿主仍在使用的位图。
+### ArtworkBindings
 
-`MediaSession.manager(loader)` 找到系统媒体管理器类型，`metadata(manager)` 找到元数据更新入口。继承 `MediaDisplay(manager)` 可访问其提交任务接口、媒体标题和艺术家更新成员；`SessionBindings(loader)` 封装系统媒体会话的状态、元数据和时间线。系统媒体 API 依赖实际平台支持，避免在不支持的平台启用这一能力。
+`ArtworkBindings(loader)` 的公开成员 update 是宿主封面更新方法。实际方法支持 3 或 4 个参数：播放监视器、引用计数位图、曲目 ID，以及可选布尔缩放标记。
 
-`TogetherBindings(loader)` 的公开 `listening()` 用于判断一起听的监听者角色；远程曲目、进度、速度和 ID 等绑定由子类按需要使用。不要在远程监听状态下误修改本地播放设备。
+受保护的 `constructor` 构造引用计数位图，`acquire` 获取引用；`getBitmap` 从封面内容读取位图，`flow` 是宿主已有的封面内容 SharedFlow。
+
+`cover(id, bitmap)` 创建新的宿主封面内容对象，`localUpdate(previous, args)` 根据原调用参数生成新的封面内容；若缩放标记为 true 且 previous 非空，使用已有封面内容的 resized 方法，而不是强制生成新身份。这个操作创建对象，不会自动代替宿主发布状态。
+
+不要释放宿主仍在使用的位图。只管理插件自己拥有的引用与资源；插件停用时不要关闭宿主的封面流。
+
+### MediaSession 与 MediaDisplay
+
+`MediaSession.manager(loader): Class<*>` 找到系统媒体管理器类型，`metadata(manager): Method` 定位元数据更新方法。
+
+`MediaDisplay(manager)` 的受保护成员：
+
+- instance、submit：管理器单例及任务提交方法。
+- adapter(session)：读取真实媒体会话中的 Windows SMTC 适配器。
+- title、artist、albumArtist：字符串读取方法。
+- setTitle、setArtist、setAlbumArtist：修改 Windows JNA WString 字段。
+- update：提交适配器刷新。
+
+系统媒体 API 依赖实际平台支持。应采用宿主任务提交机制，并在异步执行前确认当前媒体身份，防止旧歌曲覆盖新歌曲的系统媒体信息。
+
+### SessionBindings 与 SessionAction
+
+`SessionBindings(loader)` 提供受保护的宿主媒体任务 executor、活动会话 reference、媒体属性发布方法、时间线及媒体属性构造器、状态枚举。
+
+`SessionAction` 的枚举成员对应访问或更新操作：
+
+- 读取：getMediaProperties、getPlayingState、getParameters。
+- 写入：setMediaProperties、setPlayingState、setTimelineProperties、setPosition、setParameters。
+- 刷新：updateDisplay、updateParameters、updateMediaProperties。
+
+`methods` 映射包含用于发布播放状态、时间线、位置、参数和媒体属性的五类方法，不等于所有枚举都有直接同名映射。
+
+`invoke(receiver, action, vararg arguments)` 根据实际接收者与操作名、参数数量绑定方法，并缓存解析结果。动作必须与实际会话对象支持的接口一致。不要关闭或重建宿主 executor、AtomicReference 或会话，否则可能打断其他插件与系统媒体操作。
+
+### TogetherBindings
+
+`TogetherBindings(loader)` 的公开 `listening(): Boolean` 判断当前角色是否为 SteamListener。受保护的 session 和 companion 读取当前 DesktopLivePlayback 会话；trackFor 根据曲目 ID 读取远程曲目对象，title、artist、album、albumArtist、duration、lyrics、cover 是对应元数据 getter。
+
+playback、media、progress、playing、buffering、speed 描述远程播放状态；`mediaId(state)` 从该远程状态读取曲目 ID，`currentId()` 读取当前远程曲目 ID，可为空。在做远程歌词和封面处理时，应让请求结果带上该 ID，切歌后丢弃旧结果。不要在远程监听状态下误修改本地播放设备。
 
 `PlaybackWindow` 提供 `stop()`、`show(visible)`、`desktopLyrics()`、`setLyrics(enabled)` 等操作。 `LyricsPanel.visible` 是播放页歌词显隐属性；这些都是宿主全局状态，不能仅为自己插件的界面效果随意覆盖。

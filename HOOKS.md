@@ -18,10 +18,15 @@
 
 | 能力 | 接口文档 | 代表入口 |
 | --- | --- | --- |
-| 播放与媒体状态 | [播放与媒体状态](docs/api-playback.md) | `PlaybackProgress`、`PlaybackSpeed`、`HostEvent` |
+| 播放与媒体状态 | [播放与媒体状态](docs/api-playback.md) | `PlaybackProgress`、`PlaybackSpeed` |
+| 宿主命令与事件 | [宿主命令与事件](docs/api-events.md) | `HostEvent`、`Transport` |
 | 队列与曲库 | [队列与曲库](docs/api-library.md) | `QueueLayout`、`TrackRows`、`PlaylistRows` |
 | 歌词与音频 | [歌词与音频](docs/api-lyrics-audio.md) | `NativeLyricsTarget`、`HostPlaybackClock`、`MixTargets` |
 | 导航与 Compose 界面 | [导航与 Compose 界面](docs/api-navigation-ui.md) | `HostPlayerTarget`、`NativePlayerTarget`、`SidebarRoute` |
+
+## 底层定位工具
+
+[底层定位工具](docs/api-discovery.md) 包含 HostSymbols、ModelFields、HostBytecodeIndex 与桌面结构发现器的具体参数及返回值。
 
 ## 使用约定
 

@@ -172,3 +172,29 @@ val refreshState = LibraryRefresh.active(refreshMethod)
 `startupComplete()` 返回检测启动是否完成的函数，并不是刷新动作本身；`resolve()` 返回静态刷新方法；`active(refreshMethod)` 返回刷新状态流。刷新会影响整个宿主曲库，禁止每次渲染或每次切歌触发。
 
 `LibraryIndexTargets.resolve(hostClass)` 返回 `tracks`、`artists`、`albums` 三种 UI 结构。TrackTargets 含列表及滚动条调用点、分组构建器、选择状态和懒列表状态 getter；GridTargets 含网格及滚动条调用点、状态类型、分组 getter 以及可选降序 getter。GridTargets.extractStateFromLambda 用于从实际的内容 lambda 中定位预期状态类型。它们是曲库界面的结构，而不是曲库数据仓库。
+
+
+### 分组字段 GroupFields
+
+TrackTargets.builder 和 GridTargets.builder 都是 GroupFields。其字段包括：
+
+- keyField：分组键。
+- itemsField：分组内条目。
+- charKeyType：字符分组键的实际类型。
+- charKeyField：字符键字段，可为空。
+- hasHeader：该结构是否拥有分组标题。
+
+GridTargets.groupsGetter 获取网格状态中的实际分组集合；descendingGetter 为可选降序状态访问方法。TrackTargets.selectableStateGetter 与 lazyListStateGetter 则分别读取选择状态与列表滚动状态。
+
+```kotlin
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.library.LibraryIndexTargets
+
+val targets = LibraryIndexTargets.resolve(
+    WorkshopApi::class.java
+)
+println(targets.tracks.builder.hasHeader)
+println(targets.artists.stateType.name)
+```
+
+这个示例只检查结构，不会取得曲库的所有歌曲。调用 groupsGetter 必须提供对应网格状态；stateType 与 content lambda 内捕获对象的实际类型不匹配时，GridTargets.extractStateFromLambda 返回空值。不同页面的分组和滚动状态不能混用。

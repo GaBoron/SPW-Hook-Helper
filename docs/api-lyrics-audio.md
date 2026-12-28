@@ -155,7 +155,48 @@ val source = hooks.resolve(AudioHooks.SOURCE)
 
 `AudioImportTargets(loader)` 提供 `extensions`、`stream`、`tag` 方法，分别定位文件筛选、音频流与标签读取入口。其受保护成员还包含路径、扫描结果构造、标签模型及字段。修改导入能力时要同时满足扫描、解码和元数据链路，不能只扩充后缀列表。
 
-`NebulaAccess` 为宿主 Nebula 音频元数据能力提供动态字段定位。应按实际返回的元数据结构读取，不把缺失的 BPM、音频格式或其他可选值当成零。
+### NebulaAccess：宿主音频元数据
+
+`audio.NebulaAccess(loader)` 是 Java 抽象绑定类，需要继承。构造时初始化宿主 DesktopNebula，再根据真实 Kotlin 元数据定位读取接口。
+
+- readLibraryEntry：接收 String 路径的静态库条目读取方法。
+- entryFields：读取条目的标签字段 Map。
+- entryAudio：读取音频信息对象。
+- sampleRate、bitsPerSample、bitrate：音频信息上的 getter。
+- channels、codec：音频信息上的 Field。
+- legacyEncoding、legacyDecode：可选旧编码解码对象和方法；可能为空。
+
+```kotlin
+import io.github.gaboron.spwhooks.audio.NebulaAccess
+
+data class AudioInfo(
+    val sampleRate: Int,
+    val bitsPerSample: Int,
+    val bitrate: Long,
+    val channels: Int,
+    val codec: String?,
+)
+
+class AudioInfoReader(loader: ClassLoader) : NebulaAccess(loader) {
+    fun read(path: String): AudioInfo? {
+        val entry = readLibraryEntry.invoke(null, path) ?: return null
+        val audio = entryAudio.invoke(entry) ?: return null
+        return AudioInfo(
+            sampleRate.invoke(audio) as Int,
+            bitsPerSample.invoke(audio) as Int,
+            bitrate.invoke(audio) as Long,
+            channels.getInt(audio),
+            codec.get(audio) as? String,
+        )
+    }
+}
+```
+
+读取对象由宿主返回，码率等字段按宿主 API 的原始值处理；遇到零、未知编码等值不要擅自推导。读取文件元数据可能涉及磁盘 I/O，应在后台进行，并处理文件不可用等异常。该例不写入标签、不修改音乐文件。
+
+### AudioImportTargets 的标签结构
+
+AudioImportTargets 的 `extensions`、`stream`、`tag` 都是反射 Method。受保护的 vri、path 和 scanTag 定位文件引用、路径和扫描结果中的 tag getter；tagType 是实际标签模型，createScan 用于构造包含该模型和布尔标记的扫描结果，duration 读取时长，replayGain 与 createTag 用于构造宿主标签。参数顺序与语义应以实际宿主构造器为准，Helper 不提供可任意传值的通用标签写入器。
 
 ## 音量和输出设备
 

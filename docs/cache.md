@@ -14,7 +14,7 @@
 | `resolve(host, pointId, codec, loader)` | 优先读取缓存，未命中则运行传入的解析函数 |
 | `invalidate(pointId)`、`clear()` | 使单个点位或整个缓存失效 |
 
-建议每个插件持有一个缓存实例，并复用于所有支持缓存的扫描入口。同一缓存文件不应由多个独立实例或进程同时写入。
+建议每个插件按实际宿主归档持有一个缓存实例，并复用该归档的扫描入口。同一缓存文件不应由多个独立实例或进程同时写入。如果两项能力位于不同归档，分别使用独立缓存文件，避免不同宿主身份交替覆盖单一快照。
 
 ```kotlin
 import com.xuncorp.spw.workshop.api.WorkshopApi
@@ -29,10 +29,21 @@ fun discoverPlayerTarget(): HostPlayerTarget =
 
 默认文件为：
 
-- Windows：`%LOCALAPPDATA%/spw-hook-helper/<pluginId>/hook-points.properties`
+- Windows：`%LOCALAPPDATA%/spw-hook-helper/<pluginId>/hook-points.properties`，环境变量缺失时使用用户主目录的 AppData/Local。
 - 其他系统：`$XDG_CACHE_HOME/spw-hook-helper/<pluginId>/hook-points.properties`，未设置时使用 `~/.cache`
 
 插件也可通过 `at(Path)` 将缓存放入自己的数据目录。
+
+### 文件内容与容量边界
+
+缓存为 UTF-8 Properties 格式。文件包含内部格式号（当前为 2）、Helper 版本、宿主归档 SHA-256、大小、修改时间、点位编码字段，以及对内容的 SHA-256 校验值。这不是歌词、音频或用户配置的备份文件。
+
+- 当前读取上限为 256 KiB，超出时按缓存未命中处理。点位应保存短描述符或有限索引，不保存原始 Class 字节。
+- 同一宿主身份的 write 会保留已有其他点位，覆盖同一 pointId；切换到另一宿主身份后建立新快照。
+- clear 重置内存身份并写入空快照。它不承诺删除整个文件，也不影响已经由 SpwHooks 实例解析并持有的对象。
+- 文件创建或替换失败时记录 DEBUG 日志，仍可用本次成功解析到的结果。临时文件在正常异常清理路径中删除。
+
+不设置按时间过期的 TTL；命中与否由宿主身份、Helper 版本、格式与点位校验决定。缓存目录不可用时持久化可禁用，可通过 isEnabled() 查询。解析功能仍然按照其本身的宿主结构要求运行。
 
 ## 缓存有效性与恢复
 
@@ -41,7 +52,9 @@ fun discoverPlayerTarget(): HostPlayerTarget =
 3. 缓存使用固定文件，在支持原子移动的文件系统上通过临时文件原子替换。
 4. 非归档形式的类路径不使用持久化缓存；要求宿主 JAR 的扫描器仍需要可读取的 JAR。
 
-缓存命中不代表 Hook 已成功安装。若点位在实际绑定或注册阶段失效，应关闭本次已注册的句柄、使对应缓存失效，再重新定位并尝试一次；仍不成功则仅禁用受影响功能。不应将权限不足当作点位失效重复扫描。
+::: warning 缓存命中不代表 Hook 已安装
+若点位在实际绑定或注册阶段失效，应关闭本次已注册的句柄、使对应缓存失效，再重新定位并尝试一次；仍不成功则仅禁用受影响功能。不应将权限不足当作点位失效重复扫描。
+:::
 
 ```kotlin
 cache.invalidate(HostPlayerTarget.POINT_ID)
@@ -143,6 +156,10 @@ fun resolveDescriptor(
 ```
 
 这一片段复用上面的 descriptorCodec，discover 由调用方实现，返回实际定位后的描述符。拿到缓存结果后还应使用当前宿主类加载器重新验证相关类和方法。建议在点位语义或自定义编码格式改变时更新自己的点位 ID，不与旧格式混用。
+
+pointId 必须非空、不含冒号且长度不超过 128；pluginId 会清理为字母、数字、点、短横线和下划线的目录名，其他字符替换为下划线。用实际 Workshop 插件 ID，避免不同 ID 清理后发生冲突。
+
+Codec 提供了 `putStringList(out, key, values)` 与 `readStringList(input, key, min, max)` 用于有限长度列表的编码和解码；`requireValue` 拒绝缺失、空白及超过 4096 字符的字段。解码后仍需要验证描述符内容。
 
 不应把 `Method`、`Field`、`ClassLoader`、播放器实例或 Hook 句柄序列化保存。持有这些内存对象的生命周期与一次宿主运行绑定。插件停止后，缓存可以保留，但注册句柄必须释放。
 
