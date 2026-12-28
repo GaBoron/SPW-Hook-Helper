@@ -48,3 +48,44 @@
   max-width: 100%;
   overflow: auto;
 }
+
+/* Wrap long code while keeping original logical line breaks and indentation. */
+.vp-doc [class*='language-'] pre {
+  overflow-x: hidden;
+}
+
+.vp-doc [class*='language-'] pre code {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  counter-reset: hook-code-line;
+}
+
+.vp-doc [class*='language-'] pre code .line {
+  display: block;
+  position: relative;
+  min-height: 1lh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vp-doc [class*='language-'].line-numbers-mode .line-numbers-wrapper {
+  display: none;
+}
+
+.vp-doc [class*='language-'].line-numbers-mode pre code .line {
+  counter-increment: hook-code-line;
+}
+
+.vp-doc [class*='language-'].line-numbers-mode pre code .line::before {
+  content: counter(hook-code-line);
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 0;
+  width: 24px;
+  color: var(--vp-code-line-number-color);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
