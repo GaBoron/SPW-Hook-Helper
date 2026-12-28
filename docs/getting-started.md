@@ -1,8 +1,8 @@
 # 接入指南
 
-[项目首页](../README.md) · [接口索引](../HOOKS.md)
-
 需要 JDK 25、Gradle 9+ 和已配置 Workshop API 的 SPW 插件工程。
+
+先在原插件工程执行 `gradlew.bat --version`（Windows）或 `./gradlew --version`（Linux/macOS）确认实际 Gradle JVM。文档里的配置片段是加入现有插件工程的增量配置，不是用于覆盖整个 build.gradle.kts 的完整构建文件。
 
 ## 1. 声明版本
 
@@ -72,6 +72,8 @@ fun readTitle(mediaItem: Any): String? =
 ```
 
 解析失败时应在插件的功能边界处理异常，而不是让整个插件停止工作。点位缓存、进阶调用方式及能力索引见 [接口索引](../HOOKS.md)。
+
+第一次注册 Hook 可以参考[从定位到注册的完整教程](first-hook.md)。
 
 通过插件原有构建流程生成 `.spmod`，确认其中包含 Helper 的类文件、Kotlin 模块元数据及许可声明。
 

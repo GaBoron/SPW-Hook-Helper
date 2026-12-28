@@ -89,3 +89,23 @@
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
+
+/* Keep compact reference tables legible on narrow screens. */
+@media (max-width: 640px) {
+  .vp-doc table {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .vp-doc th,
+  .vp-doc td {
+    padding: 8px 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .vp-doc td code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

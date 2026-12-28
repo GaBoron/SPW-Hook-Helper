@@ -1,7 +1,5 @@
 # 缓存与批量扫描
 
-[项目首页](../README.md) · [接口索引](../HOOKS.md)
-
 `HookPointCache` 针对需要扫描宿主字节码的点位。它只保存方法、字段等描述符或扫描索引，不保存宿主实例、类加载器及 Hook 句柄。
 
 ## 创建与使用
@@ -101,3 +99,72 @@ fun discoverTargets() {
 - **单目标隔离**：单个目标在 `readCached`、`openCollector`、`accept`、`finish` 中抛出的非致命异常（含缺失可选依赖导致的 `LinkageError`）仅记录到该目标结果，不影响同批次其他目标的解析和缓存持久化；若 `Collector` 实现 `AutoCloseable`，批次结束时统一关闭。
 - **归档与致命错误不吞没**：宿主 JAR 无法打开或读取失败（`IOException`）、扫描或完成阶段检测到归档被修改（`IllegalStateException`）、线程中断（`InterruptedException`）以及 `VirtualMachineError` 会立即向上传播，且归档级 `IOException` 不会误清有效缓存。
 - **同实例缓存身份边界**：同一 `HookPointCache` 实例在宿主路径、大小和修改时间均未变化时复用内存中的 `HostIdentity` 以避免重复计算 SHA-256；新实例或大小/修改时间变化时会重新计算 SHA-256。
+
+## 选择缓存方式
+
+日常接入使用 `HookPointCache.forPlugin("你的插件ID")`，各插件各自持有独立缓存。不要复制其他插件的 ID。想将缓存置于自己插件已有的缓存目录时，使用 `HookPointCache.at(path)`；临时验证和测试可使用 `HookPointCache.disabled()`。
+
+`file()` 返回实际缓存文件路径，禁用模式可能返回 null。 `identityOf(host)` 返回宿主归档身份（路径、大小、修改时间与 SHA-256），非归档或无法获取身份时可为空。
+
+## 自定义缓存编码器
+
+内置点位通常无需实现 Codec。对插件自己编写的解析器，选择能够在下一次启动重新验证的简单描述符作为缓存值。以下只展示自定义字符串点位的 Codec：
+
+```kotlin
+import io.github.gaboron.spwhooks.HookPointCache
+
+val descriptorCodec = object : HookPointCache.Codec<String> {
+    override fun encode(
+        value: String,
+        out: MutableMap<String, String>,
+    ) {
+        out["descriptor"] = value
+    }
+
+    override fun decode(input: Map<String, String>): String =
+        HookPointCache.requireValue(input, "descriptor")
+}
+```
+
+`encode` 写入相对键值，`decode` 验证格式并返回结果；出现旧格式或非法字段时应拒绝解码。内部缓存不会替你验证自定义描述符是否符合实际目标方法。
+
+```kotlin
+import io.github.gaboron.spwhooks.HookPointCache
+
+fun resolveDescriptor(
+    cache: HookPointCache,
+    host: Class<*>,
+    discover: () -> String,
+): String = cache.resolve(
+    host,
+    "example.point.v1",
+    descriptorCodec,
+) { discover() }
+```
+
+这一片段复用上面的 descriptorCodec，discover 由调用方实现，返回实际定位后的描述符。拿到缓存结果后还应使用当前宿主类加载器重新验证相关类和方法。建议在点位语义或自定义编码格式改变时更新自己的点位 ID，不与旧格式混用。
+
+不应把 `Method`、`Field`、`ClassLoader`、播放器实例或 Hook 句柄序列化保存。持有这些内存对象的生命周期与一次宿主运行绑定。插件停止后，缓存可以保留，但注册句柄必须释放。
+
+## 批次目标和结果
+
+默认直接使用各模块提供的 `scanTarget()`。实现自有目标时使用 `HostArchiveScan.Target<T>`：
+
+- `pointId()`：点位的唯一语义标识。
+- `markers()`：该目标关注的非空源码或字节码标记。
+- `prefilters()`：可选公共前缀，用于排除无关 class；每个 marker 应包含至少一个预筛标记。
+- `readCached(jar, cache, identity)`：读取并验证缓存，未命中返回 null，需要复查归档时使用 jar.open()。
+- `openCollector()`：为当前批次创建独立的 Collector 实例。
+
+Collector 的 `accept(entryName, classBytes, latin1Pool)` 只在命中目标标记的 class 上被调用，进一步执行真实字节码验证。 `finish(jar, cache, identity)` 负责最终唯一性验证、生成结果并保存有效缓存。标记匹配只是预筛条件，不是完整的成功条件。
+
+`scan.add(target)` 返回本次扫描独有的 Key；不要将另一会话的 Key 传入 Results。 `execute()` 返回同批次所有独立结果：
+
+- `getOrNull(key)`：失败返回 null。
+- `getOrThrow(key)`：失败重新抛出异常。
+- `isSuccess(key)`：目标是否成功。
+- `failure(key)`：目标失败原因；成功时为空。
+- `wasCached(key)`：该目标是否使用有效缓存。
+- `scannedArchive()`、`scannedEntries()`：此次是否遍历、扫描 class 条目数量。
+
+若启用混音、原生歌词和原生播放页三项能力，先用 `HostArchiveScan.sameArchive(first, second)` 确认不同入口实际来自同一个文件，再合并进一个批次。不要因为显示版本一样就假设归档相同。

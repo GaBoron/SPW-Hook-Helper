@@ -1,7 +1,5 @@
 # 开发与验证
 
-[项目首页](../README.md) · [接口索引](../HOOKS.md)
-
 ## 开发环境
 
 - JDK 25
@@ -35,7 +33,6 @@ gradle jar --no-daemon
 - 构建时找不到 Helper：确认 `spwHookHelperVersion` 对应的 Release JAR 存在，并检查 Gradle 仓库配置。本地联合开发时检查 Helper 源码路径。
 - Hook 定位失败：核对实际宿主构建、权限及异常中的点位标识。可按上文清理相关缓存并重试。
 - 插件包内找不到类：检查 `.spmod` 的 `classes/io/github/gaboron/spwhooks/` 与 `classes/META-INF/spw-hook-helper.kotlin_module` 是否存在。
-
 
 ## 持续集成
 

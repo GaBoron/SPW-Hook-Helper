@@ -1,8 +1,10 @@
 # API 参考
 
-[项目首页](README.md) · [接入指南](docs/getting-started.md) · [开发与验证](docs/development.md)
+本库根包为 `io.github.gaboron.spwhooks`，下列入口按宿主能力组织。每个专题包含入口、参数、返回值、调用示例和生命周期约束。
 
-本库根包为 `io.github.gaboron.spwhooks`，下列入口按宿主能力组织。具体签名以所用版本的源码为准。
+## 初次使用
+
+[第一次 Hook](docs/first-hook.md) 从获取宿主类加载器、解析方法到注册回调和停用释放，提供完整示例。
 
 ## 核心接口
 
@@ -31,4 +33,4 @@
 
 ## 验证与排查
 
-见[开发与验证](docs/development.md#验证与排查)。
+见[开发与验证](docs/development.md#验证与排查)及[常见问题](docs/troubleshooting.md)。

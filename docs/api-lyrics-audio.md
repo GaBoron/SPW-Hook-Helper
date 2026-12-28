@@ -1,7 +1,5 @@
 # 歌词与音频
 
-[项目首页](../README.md) · [接口索引](../HOOKS.md)
-
 这些接口用于从宿主获取原生歌词入口、播放器时间、音频流、解码、导入与混音等点位。
 
 ## 入口
@@ -12,13 +10,12 @@
 | `lyrics.PlayerLyrics`、`lyrics.TimedLyricLine` | 播放歌词及行起止时间 |
 | `lyrics.HostPlaybackClock`、`lyrics.SpwPlaybackLyricsReloader` | 播放时钟与歌词重载 |
 | `lyrics.ObjectGraphProbe` | 宿主对象结构探测 |
-| `AudioHooks`、`audio.DecoderBindings`、`audio.CurrentSource` | BASS 文件流、解码器与当前音源 |
+| `AudioHooks`、<br>`audio.DecoderBindings`、<br>`audio.CurrentSource` | BASS 文件流、解码器与当前音源 |
 | `audio.MixTargets`、`audio.AudioImportTargets` | 混音生命周期、导入与标签 |
-| `audio.ReplayGainBindings` | 从 applyReplayGain 主线程回调唯一定位播放器增益方法，校验音量平衡开关和当前音源，按 dB 提交或恢复宿主增益 |
+| `audio.ReplayGainBindings` | 回放增益定位、提交与恢复 |
 | `audio.NebulaAccess`、`audio.PlayerVolume` | 宿主音频元数据接口与音量 |
 
 原生歌词入口、播放器入口与混音扫描依赖 OW2 ASM。
-
 
 ## 定位歌词入口
 
@@ -50,3 +47,171 @@ fun readLyricTime() = clock.readOrNull()
 `AudioHooks` 与解码绑定用于定位宿主文件流等入口；`MixTargets` 通过实际核心类、媒体对象及调用关系确认混音生命周期。相关扫描可与其他同归档扫描目标合并，见[批量扫描](cache.md#合并扫描多个点位)。
 
 `ReplayGainBindings` 的增益操作应在宿主回调所在的主线程执行，并在提交前确认当前音源仍与原音源一致；数值为 dB。音频流、解码器与 JNI/原生资源的使用和释放由调用方负责。
+
+## 观察宿主歌词
+
+`PlayerLyrics` 提供当前媒体、歌词时钟、当前行和整个歌词内容的状态流。
+
+- `media()`：当前媒体对象。
+- `lyricsTime()`：宿主歌词时间状态。
+- `currentLine()`：当前歌词行对象。
+- `content()`：PlaybackLyricsContent 状态。
+- `trackId(item)`、`title(item)`、`artist(item)`：读取真实媒体对象的字段。
+
+换曲后歌词内容可能暂时保留上一首歌的结果。不能只读取当前歌词内容就认为属于新歌；通过 `trackId` 校验来源。
+
+```kotlin
+import io.github.gaboron.spwhooks.lyrics.PlayerLyrics
+import io.github.gaboron.spwhooks.lyrics.TimedLyricLine
+
+fun readCurrentLines(): List<TimedLyricLine> {
+    val item = PlayerLyrics.media().value ?: return emptyList()
+    val id = PlayerLyrics.trackId(item)
+    return PlayerLyrics.timedLines(id, PlayerLyrics.content().value)
+}
+```
+
+`TimedLyricLine` 包含 `startTime: Long`、`endTime: Long`（毫秒）及 `text: String`。按开始时间排序；没有匹配当前媒体的文档时返回空列表。这个接口提供的是行级数据，不等价于所有逐字、翻译、音译和背景人声结构。
+
+`isEmpty(id, result): Boolean?` 的 `null` 表示没有可判定的匹配文档；不要当成已确认无歌词。 `currentText(item, result, line): String?` 在检查当前曲目和内容之后返回当前主文本。
+
+## 时钟的读取与更新
+
+`HostPlaybackClock.readRequired()` 在定位或读取失败时抛出异常；`readOrNull()` 会过滤不可用位置、无效倍速和读取异常，使用者可以选择不渲染或使用其他进度来源。
+
+```kotlin
+import io.github.gaboron.spwhooks.lyrics.HostPlaybackClock
+
+private val lyricClock = HostPlaybackClock()
+
+fun displayPositionMs(): Long? =
+    lyricClock.readOrNull()?.positionMs
+```
+
+`setRate(value)` 会调用宿主倍速接口，不是仅改变插件内部动画速度。仅在有明确用户操作且合法值时调用。
+
+## 请求重新加载歌词
+
+```kotlin
+import io.github.gaboron.spwhooks.lyrics.SpwPlaybackLyricsReloader
+
+private val reloader = SpwPlaybackLyricsReloader()
+
+fun refreshCurrentLyrics(): Boolean = reloader.reload()
+```
+
+适合用户修改当前歌曲的歌词后，请求宿主重新读取。没有当前媒体、宿主未准备好或相关定位失效时可能返回 `false`；`true` 表示在宿主锁内确认刷新代次已经变化，不意味着歌词已下载或已渲染完成。以之后的内容状态为准。
+
+`ObjectGraphProbe.find(roots, maxDepth, matches, mayTraverse)` 用于在有限的对象图中识别唯一目标。按对象身份防止循环引用；找不到或多个结果时返回空值。传入明确的起点、最大深度和允许遍历的类型，避免探索整个宿主对象图。
+
+## 原生歌词调用点的结构
+
+`NativeLyricsTarget.discover(cache = cache)` 返回的数据包括：
+
+- `owner`：包含目标方法的宿主类名。
+- `method`：实际方法名。
+- `caller`：明确的调用方类名。
+- `parameters`：Workshop Compose 注册所需的业务参数类型名称。
+
+```kotlin
+import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget
+
+val target = NativeLyricsTarget.discover(
+    cache = HookPointCache.forPlugin("my-plugin")
+)
+println(target.owner)
+println(target.method)
+println(target.caller)
+println(target.parameters)
+```
+
+目标类型名称用于注册，不应将 `owner` 当作插件源码类名硬编码。扫描基于原生 PlayerLyrics 到 LyricsContainer 的实际调用关系和默认参数约束。注册前核对参数与调用方，参考[第一次 Hook](first-hook.md)。
+
+## 音频点位与解码
+
+`AudioHooks` 是根包中的 Java 点位集合，使用 `SpwHooks.resolve`：
+
+```kotlin
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.AudioHooks
+import io.github.gaboron.spwhooks.SpwHooks
+import io.github.gaboron.spwhooks.HookPointCache
+
+val hooks = SpwHooks(
+    WorkshopApi::class.java.classLoader,
+    HookPointCache.forPlugin("my-plugin"),
+)
+val streamMethod = hooks.resolve(AudioHooks.FILE_STREAM)
+val decoderName = hooks.resolve(AudioHooks.FILE_DECODER)
+val source = hooks.resolve(AudioHooks.SOURCE)
+```
+
+`FILE_STREAM` 返回 BASS 文件流创建方法；`FILE_DECODER` 返回解码器类名；`SOURCE` 返回播放器、活跃/已解码流字段、句柄、曲目和媒体 getter 等绑定。
+
+`audio.DecoderBindings(loader)` 是继承式基础绑定，提供受保护的 BASS 创建、释放、定位、读取和 ChannelInfo 成员，以及 JNA 内存分配与释放。读取长度、采样率、声道数、字节位置与时间位置各有不同语义，必须按实际返回值检查。插件自己创建的原生句柄和内存应在异常及取消路径释放；绝不能释放宿主当前持有的音频流。
+
+`CurrentSource(loader)` 是当前播放器与媒体对象的基础类，供子类共享绑定。构造绑定不会自动开始一个新的解码任务。
+
+`AudioImportTargets(loader)` 提供 `extensions`、`stream`、`tag` 方法，分别定位文件筛选、音频流与标签读取入口。其受保护成员还包含路径、扫描结果构造、标签模型及字段。修改导入能力时要同时满足扫描、解码和元数据链路，不能只扩充后缀列表。
+
+`NebulaAccess` 为宿主 Nebula 音频元数据能力提供动态字段定位。应按实际返回的元数据结构读取，不把缺失的 BPM、音频格式或其他可选值当成零。
+
+## 音量和输出设备
+
+```kotlin
+import io.github.gaboron.spwhooks.audio.PlayerVolume
+
+val playerVolume = PlayerVolume()
+val current = playerVolume.volume
+val outputId = playerVolume.deviceId()
+```
+
+- `volume`：当前配置音量（浮点数）。
+- `changes`：设备、远程状态和音量配置变化的合并 Flow。
+- `deviceId(): String?`：当前可用的实际输出设备；远程播放、设备未就绪或找不到目标时可为空。
+- `isCurrent(deviceId): Boolean`：确认指定设备与当前实际选择一致。
+- `restore(volume)`：同步配置、实际播放引擎和存储的音量。
+
+调用 `restore` 前检查当前设备与原设备是否一致，避免跨设备恢复旧音量；不要把 dB 增益的数值传给音量接口。
+
+## 回放增益
+
+`ReplayGainBindings(loader)` 提供 `applied`（宿主增益回调的定位方法）及 `gain`（实际播放器增益方法）。`current()` 返回 `Source(player, media, filename)`，在回放增益关闭或没有可用本地源时返回空。
+
+下面仅展示已经计算好增益后的提交步骤；必须在宿主增益回调所在主线程调用：
+
+```kotlin
+import io.github.gaboron.spwhooks.audio.ReplayGainBindings
+
+fun submitGain(bindings: ReplayGainBindings, db: Float): Boolean {
+    val source = bindings.current() ?: return false
+    if (!db.isFinite()) return false
+    return bindings.submit(source, db)
+}
+```
+
+`db` 是有限的浮点 dB 数值。耗时的响度分析可在后台完成，但必须把**原先记录的 Source**与分析结果关联，提交前重新核对；不要等分析完才取得新的 Source，以免将上一首歌的结果应用给当前歌曲。提交返回 `false` 时不继续写入。调用 `restore()` 会让宿主重新应用其原有增益策略。确保插件自己的修改不会覆盖其他输出设备、远程播放或宿主关闭音量平衡后的状态。
+
+## 混音生命周期
+
+```kotlin
+import com.xuncorp.spw.workshop.api.WorkshopApi
+import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.audio.MixTargets
+
+val loader = WorkshopApi::class.java.classLoader
+val mix = MixTargets.resolve(
+    MixTargets.archive(loader),
+    loader,
+    HookPointCache.forPlugin("my-plugin"),
+)
+```
+
+`archive(loader)` 查找 PiscesPlayer 所在宿主归档。 `resolve` 返回 `ResolvedMix`，不是正在运行的混音实例：
+
+- `controller`、`playerField`、`preparedField`、`activeField`：主要内部对象与状态字段。
+- `preparedOutgoing`、`preparedIncoming`、`incomingStream`、`duration`、`id`、`position`、`playing`：待混音曲目和状态访问方法。
+- `start`、`handoff`、`finish`、`cancel`：混音生命周期方法。
+
+优先把这些点位用于观察生命周期；混音取消和曲目切换可能改变底层音源有效性。不得将短寿命音频流保留至下一次播放。需要与歌词或播放器扫描合并时，只有 `archive` 实际相同才能共享扫描会话。

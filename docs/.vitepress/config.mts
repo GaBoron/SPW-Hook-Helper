@@ -26,6 +26,7 @@ export default withMermaid(defineConfig({
         text: '入门',
         items: [
           { text: '接入指南', link: '/docs/getting-started' },
+          { text: '第一次 Hook', link: '/docs/first-hook' },
           { text: '定位原理与兼容性', link: '/docs/resolution' },
           { text: '缓存与批量扫描', link: '/docs/cache' },
         ],
@@ -44,6 +45,7 @@ export default withMermaid(defineConfig({
         text: '维护',
         items: [
           { text: '开发与验证', link: '/docs/development' },
+          { text: '常见问题', link: '/docs/troubleshooting' },
           { text: '第三方声明', link: '/THIRD_PARTY_NOTICES' },
         ],
       },
