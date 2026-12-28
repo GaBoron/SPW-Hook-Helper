@@ -3,7 +3,7 @@ layout: home
 
 hero:
   name: SPW Hook Helper
-  text: 可靠的 SPW 宿主点位解析
+  text: 可靠的宿主点位解析
   tagline: 面向 Salt Player for Windows 的 JVM Hook 辅助库。通过结构化定位、签名校验与缓存，将宿主内部能力接入自己的插件。
   actions:
     - theme: brand
