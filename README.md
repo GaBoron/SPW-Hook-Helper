@@ -104,7 +104,7 @@ fun readTitle(mediaItem: Any): String? =
 gradle build --no-daemon
 ```
 
-GitHub Release 随对应 Git 标签分发预编译二进制 `spw-hook-helper-<版本>.jar`。发行时使用该标签的源码执行 `gradle jar --no-daemon`，核验类、Kotlin 模块元数据和许可声明后上传 `build/libs/` 中的二进制 JAR。下游无需重新编译或手动发布到本地 Maven。
+GitHub Release 随对应 Git 标签分发预编译二进制 `spw-hook-helper-<版本>.jar`。发行时使用该标签的源码执行 `gradle jar --no-daemon`，核验类、Kotlin 模块元数据和许可声明后上传 `build/libs/` 中的二进制 JAR。
 
 版本格式为 `<宿主版本>-<Workshop API>-r<修订号>`。例如 `1.21.0-dev25-r4` 表示针对 SPW 1.21.0 / dev25 的第四次修订；Git 标签为 `v1.21.0-dev25-r4`。构建及 CI 应锁定相同标签与依赖版本。
 
