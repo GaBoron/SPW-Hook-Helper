@@ -4,9 +4,11 @@
 
 面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
-插件通过 Helper 获取方法、字段和调用点，不必分别维护宿主混淆后的类名与扫描规则。Helper 在构建阶段嵌入插件包，无需用户额外安装。
+Helper 根据签名、类型关系、元数据和字节码调用关系定位宿主方法、字段与调用点，在构建阶段嵌入插件包。
 
-**当前适配：SPW 1.21.0 · Workshop API dev25**
+**验证基准：SPW 1.21.0 · Workshop API dev25**
+
+点位按宿主的实际结构解析，可靠匹配的点位可以跨宿主版本使用；无法唯一确认的点位拒绝绑定。具体边界见 [宿主变化与扫描失败边界](HOOKS.md#宿主变化与扫描失败边界)。
 
 ## 主要能力
 
@@ -96,7 +98,7 @@ fun readTitle(mediaItem: Any): String? =
 
 通过插件原有构建流程生成 `.spmod`，确认其中包含 Helper 的类文件、Kotlin 模块元数据及许可声明。
 
-## 构建与版本
+## 构建
 
 在 Helper 仓库根目录执行：
 
@@ -105,10 +107,6 @@ gradle build --no-daemon
 ```
 
 GitHub Release 随对应 Git 标签分发预编译二进制 `spw-hook-helper-<版本>.jar`。发行时使用该标签的源码执行 `gradle jar --no-daemon`，核验类、Kotlin 模块元数据和许可声明后上传 `build/libs/` 中的二进制 JAR。
-
-版本采用独立的语义化版本（SemVer，格式为 `MAJOR.MINOR.PATCH`，例如 `0.1.4`，对应 Git 标签 `v0.1.4`）。构建及 CI 应锁定相同标签与依赖版本。
-
-宿主兼容性独立于库版本说明：当前验证基准为 **SPW 1.21.0 / Workshop API dev25**（运行时可通过 `SpwHooks.HOST_VERSION` 读取验证基准宿主版本）。运行时按宿主实际提供的签名、元数据和调用关系定位点位，不按版本号切换绑定表。若宿主发生变化，仍满足结构契约的点位可继续使用，缺失或存在歧义的点位会拒绝绑定。具体边界见 [宿主变化与扫描失败边界](HOOKS.md#宿主变化与扫描失败边界)。
 
 ## 许可证
 

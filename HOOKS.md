@@ -16,7 +16,7 @@
 | `SpwHooks.Point<T>` | 定义自有解析点位；使用对象身份作为内存缓存键 |
 | `HostEvent` | 按事件语义定位方法，校验 JVM 签名、声明类型及相关调用关系 |
 | `Members.method(...)`、`Members.field(...)` | 按类名、成员名及 JVM 描述符精确解析方法或字段 |
-| `SpwHooks.VERSION`、`SpwHooks.HOST_VERSION` | 获取 Helper 版本和目标宿主版本 |
+| `SpwHooks.VERSION`、`SpwHooks.HOST_VERSION` | 获取 Helper 版本和宿主验证基准 |
 
 `SpwHooks.resolve` 仅缓存成功的解析结果，失败时抛出 `ReflectiveOperationException`，异常包含版本和点位名称。独立的字节码扫描接口还可能抛出结构校验异常或 I/O 异常。
 
@@ -72,7 +72,7 @@ fun discoverPlayerTarget(): HostPlayerTarget =
 
 1. 首次解析时扫描宿主，成功后保存点位；以后优先读取缓存。
 2. 缓存绑定宿主归档的 SHA-256、文件大小、修改时间、Helper 版本及点位标识。宿主或 Helper 变化、文件校验失败、描述符无法解码时，重新解析。
-3. 文件采用临时文件与替换方式保存，在支持原子移动的文件系统上原子替换；缓存使用固定文件，不为每次升级单独保留旧版本。
+3. 缓存使用固定文件，在支持原子移动的文件系统上通过临时文件原子替换。
 4. 非归档形式的类路径不使用持久化缓存；要求宿主 JAR 的扫描器仍需要可读取的 JAR。
 
 缓存命中不代表 Hook 已成功安装。若点位在实际绑定或注册阶段失效，应关闭本次已注册的句柄、使对应缓存失效，再重新定位并尝试一次；仍不成功则仅禁用受影响功能。不应将权限不足当作点位失效重复扫描。
@@ -171,7 +171,7 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 
 ## 宿主变化与扫描失败边界
 
-版本号用于标识验证基准、诊断和缓存失效。解析器使用可验证的结构契约，保留有明确语义的宿主入口、框架类型及必要的 JVM 参数约定。下列规则依赖宿主仍保留相应的元数据、调用关系或字段标签。编译器移除这些证据后，受影响的解析器可能拒绝绑定。
+解析器根据宿主的实际结构定位点位，使用有明确语义的宿主入口、框架类型及必要的 JVM 参数约定。下列规则依赖可验证的元数据、调用关系或字段标签；证据缺失或不唯一时拒绝绑定。
 
 桌面、侧栏、曲库事件和音源等归档查询共享按宿主类隔离的内存索引。第一次查询扫描可读的宿主 JAR，仅保留候选路径，按需解析候选字节码。已缓存的桌面调用方、菜单和解码器会复查对应方法体。缓存格式变化后首次使用会重新定位。
 
@@ -196,6 +196,6 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 
 - `gradle verifyPoints --no-daemon` / `gradle build --no-daemon`：无需本机 SPW JAR，运行内置队列、缓存、扫描隔离及基于 ASM 合成宿主 JAR 的点位变化与单次遍历基准校验；合成验证不替代真实 SPW 宿主上的实机兼容验证。
 - `gradle build --no-daemon "-PspwArchive=C:\path\to\spw-host.jar"`：额外验证指定宿主归档中的事件、媒体、队列、侧栏、音源、设备、标签、混音、歌词与播放器点位。实际 Hook 注册和运行效果仍需在宿主内验证。
-- 构建时找不到 Helper：确认源码检出位置或本地 Maven 版本、`hookVersion` 与检出标签一致。
+- 构建时找不到 Helper：确认 `spwHookHelperVersion` 对应的 Release JAR 存在，并检查 Gradle 仓库配置。本地联合开发时检查 Helper 源码路径。
 - Hook 定位失败：核对实际宿主构建、权限及异常中的点位标识。可按上文清理相关缓存并重试。
 - 插件包内找不到类：检查 `.spmod` 的 `classes/io/github/gaboron/spwhooks/` 与 `classes/META-INF/spw-hook-helper.kotlin_module` 是否存在。
