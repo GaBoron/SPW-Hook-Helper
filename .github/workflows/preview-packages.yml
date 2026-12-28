@@ -1,0 +1,85 @@
+name: Preview packages and tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview-and-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.8.0'
+
+      - name: Build classes
+        run: gradle --no-daemon --console=plain classes
+
+      - name: Run existing tests
+        run: gradle --no-daemon --console=plain verifyPoints
+
+      - name: Package the JAR
+        run: gradle --no-daemon --console=plain jar
+
+      - name: Verify and name preview JAR
+        id: package
+        run: |
+          $packages = @(Get-ChildItem -LiteralPath build/libs -Filter 'spw-hook-helper-*.jar' -File | Where-Object { $_.Name -notlike '*-sources.jar' })
+          if ($packages.Count -ne 1) {
+            throw "Expected one binary Helper JAR, found $($packages.Count)."
+          }
+          $entries = @(& jar tf $packages[0].FullName)
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to inspect Helper JAR."
+          }
+          foreach ($entry in @('io/github/gaboron/spwhooks/SpwHooks.class', 'META-INF/spw-hook-helper.kotlin_module', 'io/github/gaboron/spwhooks/LICENSE', 'io/github/gaboron/spwhooks/NOTICE')) {
+            if ($entry -cnotin $entries) {
+              throw "Missing JAR entry: $entry"
+            }
+          }
+          $sha = $env:GITHUB_SHA.Substring(0, 7)
+          $name = "spw-hook-helper-$sha.jar"
+          $path = "build/libs/$name"
+          Copy-Item -LiteralPath $packages[0].FullName -Destination $path
+          "name=$name" >> $env:GITHUB_OUTPUT
+          "path=$path" >> $env:GITHUB_OUTPUT
+
+      - name: Upload preview JAR
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Add download link to run summary
+        env:
+          ARTIFACT_NAME: ${{ steps.package.outputs.name }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          "### SPW Hook Helper preview" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "[$env:ARTIFACT_NAME]($env:ARTIFACT_URL)" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "Commit: $env:GITHUB_SHA. Download expires after 14 days." >> $env:GITHUB_STEP_SUMMARY
