@@ -5,6 +5,7 @@ import io.github.gaboron.spwhooks.HookPointCache
 import io.github.gaboron.spwhooks.HostArchiveScan
 import org.objectweb.asm.*
 import java.io.File
+import java.io.IOException
 import java.net.JarURLConnection
 import java.util.jar.JarFile
 
@@ -46,8 +47,15 @@ data class NativeLyricsTarget(val owner: String, val method: String, val caller:
                 identity: HookPointCache.HostIdentity,
             ): NativeLyricsTarget? {
                 val index = cache.read(identity, POINT_ID, INDEX_CODEC) ?: return null
-                return runCatching { resolve(jar.open(), index) }.getOrNull().also {
-                    if (it == null) cache.invalidate(POINT_ID)
+                val jarFile = jar.open()
+                return try {
+                    resolve(jarFile, index)
+                } catch (failure: Throwable) {
+                    if (failure is VirtualMachineError || failure is InterruptedException || failure is IOException) {
+                        throw failure
+                    }
+                    cache.invalidate(POINT_ID)
+                    null
                 }
             }
 

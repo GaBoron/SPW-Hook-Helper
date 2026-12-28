@@ -168,9 +168,26 @@ val fresh = HostPlayerTarget.discover(WorkshopApi.instance.javaClass, cache)
 - 在插件初始化或后台线程完成解析，停用时释放注册句柄和插件持有的解析对象。
 - 宿主版本对应的 Helper 标签与插件 Gradle 依赖版本应一致。CI 中将 Helper 按标签检出至 `.spw-helper`，本地构建仍可直接使用相邻源码检出。
 
+## 宿主变化与扫描失败边界
+
+各点位解析器仅容忍其自身约定范围内的混淆与结构无关变化，遇到歧义或契约破坏时统一拒绝绑定：
+
+| 点位类别 | 支持的变化 | 明确拒绝的情形 |
+| --- | --- | --- |
+| `lyrics.NativeLyricsTarget` | 宿主类与方法名混淆、成员重排、无关重载与干扰类 | 缺少或存在多个 `PlayerLyrics → LyricsContainer` 调用点、调用方式非 `INVOKESTATIC`、默认参数掩码非 `0`、`@Metadata` 时钟参数顺序变化 |
+| `audio.MixTargets` | `AutomixController` / `AutomixExecutionEngine` / `PreparedAutomix` / `ActiveAutomix` 内部名混淆、构造字段重排、干扰类 | 任一核心类缺失或重复、曲目/时长/音频流字段数量不唯一、目标类加载器缺失宿主类 |
+| `compose.HostPlayerTarget` / `compose.NativePlayerTarget` | Composable 类/方法名混淆、干扰类、`PlayerSheetContent` 或 `PlayerBottomSheet` lambda 调用位置 | `MainSurface` / `PlayerScreen` 或调用点缺失/重复、签名变化、默认参数掩码非 `0` |
+| `navigation.HostUiDiscovery` / `DesktopHooks` / `AudioHooks` | 导航与桌面类重定位/混淆、成员顺序变化、`BASS` 额外重载、干扰类 | 导航根/栈/菜单或解码器匹配数为 `0` 或多于 `1` |
+
+`HostArchiveScan` 批处理异常与缓存语义：
+
+- **单目标隔离**：单个目标在 `readCached`、`openCollector`、`accept`、`finish` 中抛出的非致命异常（含缺失可选依赖导致的 `LinkageError`）仅记录到该目标结果，不影响同批次其他目标的解析和缓存持久化；若 `Collector` 实现 `AutoCloseable`，批次结束时统一关闭。
+- **归档与致命错误不吞没**：宿主 JAR 无法打开或读取失败（`IOException`）、扫描或完成阶段检测到归档被修改（`IllegalStateException`）、线程中断（`InterruptedException`）以及 `VirtualMachineError` 会立即向上传播，且归档级 `IOException` 不会误清有效缓存。
+- **同实例缓存身份边界**：同一 `HookPointCache` 实例在宿主路径、大小和修改时间均未变化时复用内存中的 `HostIdentity` 以避免重复计算 SHA-256；新实例或大小/修改时间变化时会重新计算 SHA-256。
+
 ## 验证与排查
 
-- `gradle build --no-daemon`：运行库内置点位与缓存校验。
+- `gradle verifyPoints --no-daemon` / `gradle build --no-daemon`：无需本机 SPW JAR，运行内置队列、缓存、扫描隔离及基于 ASM 合成宿主 JAR 的点位变化与单次遍历基准校验；合成验证不替代真实 SPW 宿主上的实机兼容验证。
 - `gradle build --no-daemon "-PspwArchive=C:\path\to\spw-host.jar"`：额外验证指定宿主归档的签名与结构；不代替宿主内实际 Hook 注册测试。
 - 构建时找不到 Helper：确认源码检出位置或本地 Maven 版本、`hookVersion` 与检出标签一致。
 - Hook 定位失败：核对实际宿主构建、权限及异常中的点位标识。可按上文清理相关缓存并重试。

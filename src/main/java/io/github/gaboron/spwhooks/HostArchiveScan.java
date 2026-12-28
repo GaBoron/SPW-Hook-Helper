@@ -66,9 +66,13 @@ public final class HostArchiveScan {
 
     public static final class Key<T> {
         private final Target<T> target;
+        private final String[] prefilters;
+        private final String[] markers;
 
-        private Key(Target<T> target) {
+        private Key(Target<T> target, String[] prefilters, String[] markers) {
             this.target = target;
+            this.prefilters = prefilters;
+            this.markers = markers;
         }
     }
 
@@ -134,18 +138,12 @@ public final class HostArchiveScan {
 
     private static final class Pending<T> {
         final Key<T> key;
-        final Target<T> target;
-        final String[] prefilters;
-        final String[] markers;
         final Collector<T> collector;
         Throwable failure;
 
-        Pending(Key<T> key, Target<T> target) {
+        Pending(Key<T> key, Collector<T> collector) {
             this.key = key;
-            this.target = target;
-            this.prefilters = target.prefilters().toArray(String[]::new);
-            this.markers = target.markers().toArray(String[]::new);
-            this.collector = target.openCollector();
+            this.collector = collector;
         }
     }
 
@@ -196,13 +194,23 @@ public final class HostArchiveScan {
         if (prefilters == null || prefilters.isEmpty()) {
             throw new IllegalArgumentException("Target must declare at least one prefilter");
         }
-        for (String marker : markers) {
+        String[] prefilterArray = new String[prefilters.size()];
+        for (int i = 0; i < prefilters.size(); i++) {
+            String prefilter = prefilters.get(i);
+            if (prefilter == null || prefilter.isEmpty()) {
+                throw new IllegalArgumentException("Prefilter must be non-empty");
+            }
+            prefilterArray[i] = prefilter;
+        }
+        String[] markerArray = new String[markers.size()];
+        for (int i = 0; i < markers.size(); i++) {
+            String marker = markers.get(i);
             if (marker == null || marker.isEmpty()) {
                 throw new IllegalArgumentException("Marker must be non-empty");
             }
             boolean covered = false;
-            for (String prefilter : prefilters) {
-                if (prefilter != null && !prefilter.isEmpty() && marker.contains(prefilter)) {
+            for (String prefilter : prefilterArray) {
+                if (marker.contains(prefilter)) {
                     covered = true;
                     break;
                 }
@@ -210,13 +218,15 @@ public final class HostArchiveScan {
             if (!covered) {
                 throw new IllegalArgumentException("Prefilters do not cover marker: " + marker);
             }
+            markerArray[i] = marker;
         }
-        Key<T> key = new Key<>(target);
+        Key<T> key = new Key<>(target, prefilterArray, markerArray);
         keys.add(key);
         return key;
     }
 
     public Results execute() throws IOException, InterruptedException {
+        checkInterrupted();
         if (!archive.isFile()) {
             throw new IllegalArgumentException("宿主代码不是可读取的 JAR：" + archive);
         }
@@ -227,34 +237,47 @@ public final class HostArchiveScan {
         Path path = archive.toPath();
         ArchiveRevision before = revision(path);
         HookPointCache.HostIdentity identity = cache.identityOf(path);
+        checkInterrupted();
 
         Map<Key<?>, Outcome<?>> outcomes = new LinkedHashMap<>();
         List<Pending<?>> missed = new ArrayList<>();
 
         JarFile[] openedJar = new JarFile[1];
+        IOException[] archiveOpenFailure = new IOException[1];
         JarAccess jarAccess = () -> {
+            if (archiveOpenFailure[0] != null) {
+                throw archiveOpenFailure[0];
+            }
             if (openedJar[0] == null) {
-                openedJar[0] = new JarFile(archive);
+                try {
+                    openedJar[0] = new JarFile(archive);
+                } catch (IOException failure) {
+                    archiveOpenFailure[0] = failure;
+                    throw failure;
+                }
             }
             return openedJar[0];
         };
 
         boolean scanned = false;
         int scannedEntries = 0;
+        Throwable primary = null;
 
         try {
             if (identity != null) {
                 for (Key<?> key : keys) {
-                    Object cached = tryReadCached(key.target, jarAccess, identity);
+                    checkInterrupted();
+                    Object cached = tryReadCached(key.target, jarAccess, archiveOpenFailure, identity);
                     if (cached != null) {
                         outcomes.put(key, new Outcome<>(cached, null, true));
                     } else {
-                        missed.add(openPending(key));
+                        openPending(key, missed, outcomes);
                     }
                 }
             } else {
                 for (Key<?> key : keys) {
-                    missed.add(openPending(key));
+                    checkInterrupted();
+                    openPending(key, missed, outcomes);
                 }
             }
 
@@ -263,9 +286,7 @@ public final class HostArchiveScan {
                 JarFile jar = jarAccess.open();
                 var entries = jar.entries();
                 while (entries.hasMoreElements()) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        throw new InterruptedException("Host archive scan interrupted");
-                    }
+                    checkInterrupted();
                     JarEntry entry = entries.nextElement();
                     String name = entry.getName();
                     if (!name.endsWith(".class")) continue;
@@ -279,9 +300,10 @@ public final class HostArchiveScan {
 
                     for (Pending<?> pending : missed) {
                         if (pending.failure != null) continue;
-                        if (matches(pool, pending.prefilters) && matches(pool, pending.markers)) {
+                        if (matches(pool, pending.key.prefilters) && matches(pool, pending.key.markers)) {
                             try {
                                 pending.collector.accept(name, bytes, pool);
+                                checkInterrupted();
                             } catch (Throwable failure) {
                                 rethrowFatal(failure);
                                 pending.failure = failure;
@@ -293,14 +315,17 @@ public final class HostArchiveScan {
                 ensureRevisionUnchanged(path, before);
 
                 for (Pending<?> pending : missed) {
+                    checkInterrupted();
                     if (pending.failure != null) {
                         outcomes.put(pending.key, new Outcome<>(null, pending.failure, false));
                         continue;
                     }
+                    ensureRevisionUnchanged(path, before);
                     try {
                         Object resolved = Objects.requireNonNull(
                                 pending.collector.finish(jar, cache, identity),
                                 "Target resolved to null");
+                        checkInterrupted();
                         outcomes.put(pending.key, new Outcome<>(resolved, null, false));
                     } catch (Throwable failure) {
                         rethrowFatal(failure);
@@ -311,31 +336,90 @@ public final class HostArchiveScan {
 
             ensureRevisionUnchanged(path, before);
             return new Results(Collections.unmodifiableMap(outcomes), scanned, scannedEntries);
+        } catch (Throwable failure) {
+            primary = failure;
+            throw failure;
         } finally {
+            closeCollectors(missed, primary);
             if (openedJar[0] != null) {
-                openedJar[0].close();
+                try {
+                    openedJar[0].close();
+                } catch (IOException closeFailure) {
+                    if (primary != null) {
+                        primary.addSuppressed(closeFailure);
+                    } else {
+                        throw closeFailure;
+                    }
+                }
             }
         }
     }
 
-    private Object tryReadCached(Target<?> target, JarAccess jarAccess, HookPointCache.HostIdentity identity)
-            throws InterruptedException {
+    private Object tryReadCached(Target<?> target, JarAccess jarAccess, IOException[] archiveOpenFailure,
+                                 HookPointCache.HostIdentity identity) throws IOException, InterruptedException {
         try {
-            return target.readCached(jarAccess, cache, identity);
+            Object cached = target.readCached(jarAccess, cache, identity);
+            if (archiveOpenFailure[0] != null) {
+                throw archiveOpenFailure[0];
+            }
+            checkInterrupted();
+            return cached;
         } catch (Throwable failure) {
             rethrowFatal(failure);
-            String pointId = target.pointId();
-            if (pointId != null) {
-                cache.invalidate(pointId);
+            if (archiveOpenFailure[0] != null) {
+                throw archiveOpenFailure[0];
             }
+            if (failure instanceof IOException io) {
+                throw io;
+            }
+            safeInvalidate(target);
             return null;
         }
     }
 
+    private void safeInvalidate(Target<?> target) throws InterruptedException {
+        try {
+            String pointId = target.pointId();
+            if (pointId != null) {
+                cache.invalidate(pointId);
+            }
+        } catch (Throwable failure) {
+            rethrowFatal(failure);
+        }
+    }
+
     @SuppressWarnings("unchecked")
-    private static <T> Pending<T> openPending(Key<?> key) {
-        Key<T> typed = (Key<T>) key;
-        return new Pending<>(typed, typed.target);
+    private static <T> void openPending(Key<?> rawKey, List<Pending<?>> missed, Map<Key<?>, Outcome<?>> outcomes)
+            throws InterruptedException {
+        Key<T> key = (Key<T>) rawKey;
+        try {
+            Collector<T> collector = Objects.requireNonNull(
+                    key.target.openCollector(),
+                    "Target opened null collector");
+            checkInterrupted();
+            missed.add(new Pending<>(key, collector));
+        } catch (Throwable failure) {
+            rethrowFatal(failure);
+            outcomes.put(key, new Outcome<>(null, failure, false));
+        }
+    }
+
+    private static void closeCollectors(List<Pending<?>> missed, Throwable primary) {
+        for (Pending<?> pending : missed) {
+            if (pending.collector instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Throwable closeFailure) {
+                    if (closeFailure instanceof VirtualMachineError error) {
+                        if (primary != null) error.addSuppressed(primary);
+                        throw error;
+                    }
+                    if (primary != null) {
+                        primary.addSuppressed(closeFailure);
+                    }
+                }
+            }
+        }
     }
 
     private static boolean matches(String pool, String[] patterns) {
@@ -358,9 +442,16 @@ public final class HostArchiveScan {
         }
     }
 
+    private static void checkInterrupted() throws InterruptedException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("Host archive scan interrupted");
+        }
+    }
+
     private static void rethrowFatal(Throwable failure) throws InterruptedException {
         if (failure instanceof VirtualMachineError error) throw error;
         if (failure instanceof InterruptedException interrupted) throw interrupted;
+        checkInterrupted();
     }
 
     private static void rethrow(Throwable failure) throws Exception {

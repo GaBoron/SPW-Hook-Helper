@@ -8,6 +8,8 @@ public class Verify {
         if (!VERSION.equals(args[0])) throw new AssertionError("version mismatch");
         QueueFixture.check();
         CacheFixture.check();
+        ArchiveScanFixture.check();
+        HostVariationFixture.check();
         var hooks = new SpwHooks(Verify.class.getClassLoader());
         var custom = new Point<>("test", host -> new Object());
         if (hooks.resolve(custom) != hooks.resolve(custom)

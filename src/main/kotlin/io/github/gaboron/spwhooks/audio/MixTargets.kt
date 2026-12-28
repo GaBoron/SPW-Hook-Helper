@@ -10,6 +10,7 @@ import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.Method
 import java.util.jar.JarFile
 
@@ -64,8 +65,15 @@ object MixTargets {
             identity: HookPointCache.HostIdentity,
         ): ResolvedMix? {
             val index = cache.read(identity, POINT_ID, INDEX_CODEC) ?: return null
-            return runCatching { resolveIndexed(jar.open(), index, loader) }.getOrNull().also {
-                if (it == null) cache.invalidate(POINT_ID)
+            val jarFile = jar.open()
+            return try {
+                resolveIndexed(jarFile, index, loader)
+            } catch (failure: Throwable) {
+                if (failure is VirtualMachineError || failure is InterruptedException || failure is IOException) {
+                    throw failure
+                }
+                cache.invalidate(POINT_ID)
+                null
             }
         }
 
