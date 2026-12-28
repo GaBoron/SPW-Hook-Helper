@@ -1,6 +1,6 @@
 # SPW Hook Helper
 
-[![v1.21.0-dev25-r4](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v1.21.0-dev25-r4) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](#接入方式) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
+[![v0.1.4](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v0.1.4) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](#接入方式) [![接口文档](docs/badges/api.svg)](HOOKS.md) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
 
 面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
@@ -30,7 +30,7 @@ Helper 不负责注册业务 Hook、管理插件生命周期或申请宿主权�
 在插件的根目录 `gradle.properties` 中锁定所需的 Helper 版本：
 
 ```properties
-spwHookHelperVersion=1.21.0-dev25-r4
+spwHookHelperVersion=0.1.4
 ```
 
 ### 2. 配置 Gradle
@@ -106,9 +106,9 @@ gradle build --no-daemon
 
 GitHub Release 随对应 Git 标签分发预编译二进制 `spw-hook-helper-<版本>.jar`。发行时使用该标签的源码执行 `gradle jar --no-daemon`，核验类、Kotlin 模块元数据和许可声明后上传 `build/libs/` 中的二进制 JAR。
 
-版本格式为 `<宿主版本>-<Workshop API>-r<修订号>`。例如 `1.21.0-dev25-r4` 表示针对 SPW 1.21.0 / dev25 的第四次修订；Git 标签为 `v1.21.0-dev25-r4`。构建及 CI 应锁定相同标签与依赖版本。
+版本采用独立的语义化版本（SemVer，格式为 `MAJOR.MINOR.PATCH`，例如 `0.1.4`，对应 Git 标签 `v0.1.4`）。构建及 CI 应锁定相同标签与依赖版本。
 
-版本号标明验证基准。运行时按宿主实际提供的签名、元数据和调用关系定位点位，不按版本号切换绑定表。若宿主发生变化，仍满足结构契约的点位可继续使用，缺失或存在歧义的点位会拒绝绑定。具体边界见 [宿主变化与扫描失败边界](HOOKS.md#宿主变化与扫描失败边界)。
+宿主兼容性独立于库版本说明：当前验证基准为 **SPW 1.21.0 / Workshop API dev25**（运行时可通过 `SpwHooks.HOST_VERSION` 读取验证基准宿主版本）。运行时按宿主实际提供的签名、元数据和调用关系定位点位，不按版本号切换绑定表。若宿主发生变化，仍满足结构契约的点位可继续使用，缺失或存在歧义的点位会拒绝绑定。具体边界见 [宿主变化与扫描失败边界](HOOKS.md#宿主变化与扫描失败边界)。
 
 ## 许可证
 
