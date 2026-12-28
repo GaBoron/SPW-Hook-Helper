@@ -1,0 +1,16 @@
+{
+  "name": "spw-hook-helper-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node .vitepress/prepare.mjs && vitepress dev",
+    "build": "node .vitepress/prepare.mjs && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "mermaid": "11.17.2",
+    "vitepress": "1.6.4",
+    "vitepress-plugin-mermaid": "2.0.17",
+    "vue": "3.5.48"
+  }
+}

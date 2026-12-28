@@ -42,3 +42,14 @@ gradle jar --no-daemon
 GitHub Actions 在提交或适用的 PR 上编译、运行 `verifyPoints` 并生成预览 JAR。构建检查 Helper 类文件、Kotlin 模块、许可和署名；预览构件以提交号命名，下载入口在 [Actions](https://github.com/GaBoron/SPW-Hook-Helper/actions) 构建摘要中，保留 14 天。
 
 正式接入选择已发布的版本 JAR。许可与再分发要求见[第三方声明](../THIRD_PARTY_NOTICES.md)。
+
+## 文档站
+
+文档站从仓库中的 Markdown 生成。使用 Node.js 24 在仓库根目录执行：
+
+```powershell
+npm --prefix docs ci
+npm --prefix docs run dev
+```
+
+构建静态站点使用 `npm --prefix docs run build`，预览使用 `npm --prefix docs run preview`。修改专题文档、`HOOKS.md` 或站点配置后，GitHub Actions 会自动构建并发布 GitHub Pages。

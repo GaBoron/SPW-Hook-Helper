@@ -35,6 +35,8 @@ spwHookHelperVersion=0.1.4
 
 ## 文档
 
+[在线开发者文档](https://gaboron.github.io/SPW-Hook-Helper/)
+
 | 文档 | 内容 |
 | --- | --- |
 | [接入指南](docs/getting-started.md) | 环境、Gradle 依赖、打包与本地联调 |
