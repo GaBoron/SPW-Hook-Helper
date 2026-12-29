@@ -1,6 +1,10 @@
-# SPW Hook Helper
+<p align="center">
+  <img src="docs/public/assets/spw-hook-helper-logo.svg" width="160" height="160" alt="SPW Hook Helper 图标">
+</p>
 
-[![v0.1.8](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v0.1.8) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](https://gaboron.github.io/SPW-Hook-Helper/docs/getting-started.html) [![接口文档](docs/badges/api.svg)](https://gaboron.github.io/SPW-Hook-Helper/HOOKS.html) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
+<h1 align="center">SPW Hook Helper</h1>
+
+<p align="center"><a href="https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v0.1.8"><img src="docs/badges/release.svg" alt="v0.1.8"></a> <img src="docs/badges/spw-compat.svg" alt="SPW 1.21.0 / dev25"> <a href="https://gaboron.github.io/SPW-Hook-Helper/docs/getting-started.html"><img src="docs/badges/integration.svg" alt="接入指南"></a> <a href="https://gaboron.github.io/SPW-Hook-Helper/HOOKS.html"><img src="docs/badges/api.svg" alt="接口文档"></a> <a href="https://github.com/GaBoron/SPW-Hook-Helper/issues"><img src="docs/badges/issues.svg" alt="问题反馈"></a> <a href="LICENSE"><img src="docs/badges/gpl.svg" alt="GPL-3.0-only"></a></p>
 
 面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
