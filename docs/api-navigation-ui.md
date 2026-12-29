@@ -180,6 +180,33 @@ println(routes.rowCaller.name)
 
 操作布局前先确认节点仍属于当前组合且未停用，保留宿主原有 Modifier 语义；不能将 LayoutNode 对象保留到下次窗口重建。
 
+## 原生迷你播放条节点
+
+在 `playerBarMenu(host)` 的组合回调中取得播放条 Row 的 `LayoutInfo`，等本次组合应用完成后，在 UI 线程调用 `MiniPlayerLocator.locate(row)`。
+
+```kotlin
+import androidx.compose.ui.layout.LayoutInfo
+import io.github.gaboron.spwhooks.compose.MiniPlayerLocator
+
+val locator = MiniPlayerLocator()
+fun readBar(row: LayoutInfo) = locator.locate(row)
+```
+
+返回的 `MiniPlayerNodes<LayoutInfo>` 只描述本次布局。播放条已经脱离、停用或无法唯一识别信息区时返回 `null`。各字段独立可空，只有 `column` 始终指向信息区外层。
+
+| 字段 | 含义 |
+| --- | --- |
+| `title` | 折叠或展开时的歌名文本 |
+| `artist` | 折叠时的独立歌手文本，不含歌词内部的回退文字 |
+| `lyricsContainer` | 包住原生歌词渲染器的动画槽，换行时无需操作内部文字 |
+| `hints` | 悬停时带图标和文字的提示区域 |
+| `timeRow` | 展开时的播放时间行 |
+| `expanded` | 展开为 `true`，折叠为 `false`，证据不足时为 `null` |
+
+悬停切换时提示与歌手可能短暂共存。展开和折叠的两套内容同时存在时，只返回信息区。插件可监听信息区布局变化和目标节点脱离，在下一帧重新读取，释放失效节点上的自有修饰。定位器不缓存节点，不注册监听，也不修改布局或交互。
+
+若已经通过 `playerBarExpandedTime(host)` 拿到时间组件的直接父节点，可用 `locator.expandedTimeRow(parent)` 单独定位时间行。没有唯一匹配时返回 `null`。
+
 ## 播放栏相关入口
 
 ```kotlin

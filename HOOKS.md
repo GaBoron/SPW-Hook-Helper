@@ -22,7 +22,7 @@
 | [宿主命令与事件](docs/api-events.md) | `HostEvent`、`Transport` |
 | [队列与曲库](docs/api-library.md) | `QueueLayout`、`TrackRows`、`PlaylistRows` |
 | [歌词与音频](docs/api-lyrics-audio.md) | `NativeLyricsTarget`、`HostPlaybackClock`、`MixTargets` |
-| [导航与 Compose 界面](docs/api-navigation-ui.md) | `HostPlayerTarget`、`NativePlayerTarget`、`SidebarRoute` |
+| [导航与 Compose 界面](docs/api-navigation-ui.md) | `HostPlayerTarget`、`NativePlayerTarget`、`MiniPlayerLocator`、`SidebarRoute` |
 
 ## 底层定位工具
 

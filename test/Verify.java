@@ -6,6 +6,7 @@ import static io.github.gaboron.spwhooks.SpwHooks.*;
 public class Verify {
     public static void main(String[] args) throws Exception {
         if (!VERSION.equals(args[0])) throw new AssertionError("version mismatch");
+        MiniPlayerFixtureKt.checkMiniPlayer();
         QueueFixture.check();
         LyricFixtureKt.checkLyricStructure();
         var probe = io.github.gaboron.spwhooks.lyrics.ObjectGraphProbe.INSTANCE;
