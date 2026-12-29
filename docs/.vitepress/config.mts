@@ -26,7 +26,7 @@ export default withMermaid(defineConfig({
     },
   },
   async buildEnd(config) { await writeMachineDocs(config.outDir) },
-  cleanUrls: false,
+  cleanUrls: true,
   lastUpdated: false,
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'assets/spw-hook-helper-logo.svg' }],
