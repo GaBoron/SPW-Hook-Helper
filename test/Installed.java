@@ -65,8 +65,16 @@ public final class Installed {
                         loader.loadClass(plugin + ".host.NativeMixHooks").getConstructor(ClassLoader.class, File.class)
                                 .newInstance(host, archive.toFile());
                     }
-                    case "dev.gaboron.enhancement" -> loader.loadClass(plugin + ".audio.AudioBindings")
-                            .getConstructor(ClassLoader.class).newInstance(host);
+                    case "dev.gaboron.enhancement" -> {
+                        loader.loadClass(plugin + ".audio.AudioBindings").getConstructor(ClassLoader.class).newInstance(host);
+                        var bar = companion(loader.loadClass(root + "compose.PlayerBarTargets"));
+                        var api = host.loadClass("com.xuncorp.spw.workshop.api.WorkshopApi");
+                        var targets = bar.getClass().getMethod("resolve", Class.class).invoke(bar, api);
+                        for (var getter : List.of("getCapsule", "getExpandedTime", "getUiArtist")) {
+                            if (targets.getClass().getMethod(getter).invoke(targets) == null)
+                                throw new AssertionError("Missing player bar binding on reference host: " + getter);
+                        }
+                    }
                     case "dev.gaboron.echo" -> {
                         var sidebar = companion(loader.loadClass(root + "compose.SidebarSymbols"));
                         sidebar.getClass().getMethod("resolve", ClassLoader.class).invoke(sidebar, host);

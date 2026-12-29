@@ -194,7 +194,15 @@ val seek = SeekTargets.resolve(host)
 val volume = VolumeTargets.resolve(host)
 ```
 
-`PlayerBarTargets` 含 `site`、导航 CompositionLocal、Sheet 及 toggle 方法；`capsule`、`expandedTime`、`uiArtist` 是可选绑定。 `playerBarExpandedTime(host)` 定位展开播放器时间文本，`playerBarMenu(host)` 定位菜单。
+按需选择入口。只需要菜单或时间文本时，直接调用 `playerBarMenu(host)` 或 `playerBarExpandedTime(host)`。两者返回 `Site`，无法唯一定位时抛出异常。
+
+同时需要多个点位时，调用 `PlayerBarTargets.resolve(host)`。菜单和导航相关的 `site`、`navigator`、`sheet`、`toggle` 是必需项。以下字段独立解析，失败时仅对应字段为 `null`，由插件决定如何显示。
+
+| 可选字段 | 宿主提供的内容 |
+| --- | --- |
+| `capsule` | 迷你播放栏的布局上下文与胶囊状态读取方法 |
+| `expandedTime` | 展开播放器的时间文本方法及调用方 |
+| `uiArtist` | 读取界面显示艺人名的 Compose 方法 |
 
 ### 进度和悬停预览
 
