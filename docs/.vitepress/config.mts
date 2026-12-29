@@ -5,16 +5,18 @@ import { sections } from './pages.mjs'
 import { machineDocsDevPlugin, writeMachineDocs } from './llms.mjs'
 
 const repo = 'https://github.com/GaBoron/SPW-Hook-Helper'
+const base = '/SPW-Hook-Helper/'
 
 export default withMermaid(defineConfig({
   lang: 'zh-CN',
   title: 'SPW Hook Helper',
   description: 'SPW 宿主点位解析、校验与缓存的开发者文档',
-  base: '/SPW-Hook-Helper/',
+  base,
   srcDir: '..',
   srcExclude: ['README.md', 'docs/.vitepress/**', 'docs/.site-content/**', 'src/**', 'test/**'],
   rewrites: { 'docs/index.md': 'index.md' },
   vite: {
+    publicDir: fileURLToPath(new URL('../public', import.meta.url)),
     plugins: [machineDocsDevPlugin()],
     resolve: {
       alias: [
@@ -27,6 +29,7 @@ export default withMermaid(defineConfig({
   cleanUrls: false,
   lastUpdated: false,
   head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'assets/spw-hook-helper-logo.svg' }],
     ['meta', { name: 'theme-color', content: '#526aca' }],
   ],
   markdown: { lineNumbers: true },
