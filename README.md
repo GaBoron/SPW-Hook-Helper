@@ -1,6 +1,6 @@
 # SPW Hook Helper
 
-[![v0.1.6](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v0.1.6) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](https://gaboron.github.io/SPW-Hook-Helper/docs/getting-started.html) [![接口文档](docs/badges/api.svg)](https://gaboron.github.io/SPW-Hook-Helper/HOOKS.html) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
+[![v0.1.7](docs/badges/release.svg)](https://github.com/GaBoron/SPW-Hook-Helper/releases/tag/v0.1.7) ![SPW 1.21.0 / dev25](docs/badges/spw-compat.svg) [![接入指南](docs/badges/integration.svg)](https://gaboron.github.io/SPW-Hook-Helper/docs/getting-started.html) [![接口文档](docs/badges/api.svg)](https://gaboron.github.io/SPW-Hook-Helper/HOOKS.html) [![问题反馈](docs/badges/issues.svg)](https://github.com/GaBoron/SPW-Hook-Helper/issues) [![GPL-3.0-only](docs/badges/gpl.svg)](LICENSE)
 
 面向 Salt Player for Windows（SPW）插件开发的 JVM Hook 辅助库，集中维护宿主内部接口的定位、校验与缓存。
 
@@ -28,7 +28,7 @@ Helper 不负责注册业务 Hook、管理插件生命周期或申请宿主权�
 在 SPW 插件工程中声明 Helper 版本：
 
 ```properties
-spwHookHelperVersion=0.1.6
+spwHookHelperVersion=0.1.7
 ```
 
 通过 Gradle 从 [GitHub Releases](https://github.com/GaBoron/SPW-Hook-Helper/releases/latest) 获取对应 JAR，并内嵌至插件包。完整配置及调用示例见[接入指南](https://gaboron.github.io/SPW-Hook-Helper/docs/getting-started.html)。

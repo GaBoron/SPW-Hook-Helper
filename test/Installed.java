@@ -49,7 +49,7 @@ public final class Installed {
             URL classes = new java.net.URI("jar:" + artifact.toUri() + "!/classes/").toURL();
             try (var loader = new URLClassLoader(new URL[]{classes}, host)) {
                 var version = loader.loadClass(root + "SpwHooks").getField("VERSION").get(null);
-                if (!"0.1.6".equals(version) || loader.loadClass(root + "SpwHooks").getClassLoader() != loader) throw new AssertionError(artifact + ": " + version);
+                if (!"0.1.7".equals(version) || loader.loadClass(root + "SpwHooks").getClassLoader() != loader) throw new AssertionError(artifact + ": " + version);
                 checkLayout(loader);
                 var event = loader.loadClass(root + "HostEvent");
                 var singing = event.getField("changeSingingEnabled").get(null);
