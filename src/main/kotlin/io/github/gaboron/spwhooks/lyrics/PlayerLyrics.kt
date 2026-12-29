@@ -34,12 +34,37 @@ object PlayerLyrics {
             it.invoke(instance) == expected
     }
 
-    private val documentCtor by lazy {
-        document.returnType.getConstructor(String::class.java, List::class.java)
+    private val documentFactory: (String, List<Any>) -> Any by lazy {
+        val type = document.returnType
+        val simple = type.declaredConstructors.singleOrNull {
+            it.parameterTypes.toList() == listOf(String::class.java, List::class.java)
+        }
+        if (simple != null) {
+            simple.isAccessible = true
+            return@lazy { text: String, rows: List<Any> -> simple.newInstance(text, rows) }
+        }
+        val defaultCtor = type.declaredConstructors.single { ctor ->
+            val params = ctor.parameterTypes
+            val maskIndex = defaultMaskIndex(params)
+            maskIndex != null && maskIndex >= 2 &&
+                params[0] == String::class.java && params[1] == List::class.java
+        }
+        defaultCtor.isAccessible = true
+        val params = defaultCtor.parameterTypes
+        val maskIndex = defaultMaskIndex(params)!!
+        val mask = defaultMask(maskIndex, provided = 2)
+        return@lazy { text: String, rows: List<Any> ->
+            val args = arrayOfNulls<Any?>(params.size)
+            args[0] = text
+            args[1] = rows
+            for (i in 2 until maskIndex) args[i] = defaultPrimitive(params[i])
+            args[maskIndex] = mask
+            defaultCtor.newInstance(*args)
+        }
     }
     private val empty by lazy {
-        val blank = documentCtor.newInstance("", emptyList<Any>())
-        val plain = documentCtor.newInstance("text", emptyList<Any>())
+        val blank = documentFactory("", emptyList())
+        val plain = documentFactory("text", emptyList())
         document.returnType.declaredMethods.single {
             !Modifier.isStatic(it.modifiers) &&
                 it.parameterCount == 0 &&
@@ -58,24 +83,44 @@ object PlayerLyrics {
         }
         val cellType = (typedCtor.genericParameterTypes[2] as ParameterizedType)
             .actualTypeArguments.single() as Class<*>
-        val cell = cellType.constructors.single().newInstance(10L, 20L, "main-text")
-        val ctor = lineType.constructors.single()
-        val args = ctor.parameterTypes.mapIndexed { index, param ->
+        val cellCtor = cellType.declaredConstructors.singleOrNull {
+            it.parameterTypes.toList() == listOf(
+                Long::class.javaPrimitiveType,
+                Long::class.javaPrimitiveType,
+                String::class.java,
+            )
+        } ?: cellType.constructors.single()
+        cellCtor.isAccessible = true
+        val cell = cellCtor.newInstance(10L, 20L, "main-text")
+        val ctor = lineType.constructors.singleOrNull() ?: lineType.declaredConstructors.single { candidate ->
+            val params = candidate.parameterTypes
+            val maskIndex = defaultMaskIndex(params)
+            maskIndex != null && maskIndex >= 4 &&
+                params[0] == Long::class.javaPrimitiveType &&
+                params[1] == Long::class.javaPrimitiveType &&
+                params[2] == List::class.java &&
+                params[3] == String::class.java
+        }
+        ctor.isAccessible = true
+        val params = ctor.parameterTypes
+        val maskIndex = defaultMaskIndex(params)
+        val args = params.mapIndexed { index, param ->
             when {
                 index == 0 -> 1L
                 index == 1 -> 7L
                 index == 2 -> listOf(cell)
                 index == 3 -> "translation"
+                index == maskIndex -> defaultMask(maskIndex, provided = 4)
                 param == List::class.java -> emptyList<Any>()
                 param == Boolean::class.javaPrimitiveType -> false
                 param == Int::class.javaPrimitiveType -> 0xFFFF0
-                else -> null
+                else -> defaultPrimitive(param)
             }
         }
         ctor.newInstance(*args.toTypedArray())
     }
     private val lines by lazy {
-        val probe = documentCtor.newInstance("", listOf(sampleLine))
+        val probe = documentFactory("", listOf(sampleLine))
         document.returnType.declaredMethods.single {
             !Modifier.isStatic(it.modifiers) &&
                 it.parameterCount == 0 &&
@@ -147,3 +192,29 @@ object PlayerLyrics {
 }
 
 data class TimedLyricLine(val startTime: Long, val endTime: Long, val text: String)
+
+private fun defaultMaskIndex(params: Array<Class<*>>): Int? = when {
+    params.size >= 2 &&
+        params.last().name == "kotlin.jvm.internal.DefaultConstructorMarker" &&
+        params[params.lastIndex - 1] == Int::class.javaPrimitiveType -> params.lastIndex - 1
+    params.isNotEmpty() && params.last() == Int::class.javaPrimitiveType -> params.lastIndex
+    else -> null
+}
+
+private fun defaultMask(maskIndex: Int, provided: Int): Int {
+    val allBits = if (maskIndex >= 31) -1 else (1 shl maskIndex) - 1
+    val providedBits = (1 shl provided) - 1
+    return allBits and providedBits.inv()
+}
+
+private fun defaultPrimitive(type: Class<*>): Any? = when (type) {
+    Boolean::class.javaPrimitiveType -> false
+    Byte::class.javaPrimitiveType -> 0.toByte()
+    Short::class.javaPrimitiveType -> 0.toShort()
+    Int::class.javaPrimitiveType -> 0
+    Long::class.javaPrimitiveType -> 0L
+    Float::class.javaPrimitiveType -> 0f
+    Double::class.javaPrimitiveType -> 0.0
+    Char::class.javaPrimitiveType -> '\u0000'
+    else -> null
+}

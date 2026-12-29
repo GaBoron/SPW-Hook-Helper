@@ -222,7 +222,7 @@ val volume = VolumeTargets.resolve(host)
 
 ### 菜单与材质
 
-`lyricsSubmenu(): Method` 识别接受 Function0、Boolean、PopupMenuScope 的原生子菜单构建方法。该点位适合在宿主已经加入原菜单项之后追加自己的菜单项；它不是完整菜单页面。
+`LyricsSubmenu.resolve()` 与 `lyricsSubmenu(): Method` 识别播放器更多菜单中的歌词子菜单构建方法，兼容旧版 `(Function0, Boolean, PopupMenuScope)` 及新版 `(Boolean, Boolean, Boolean, Navigator, Function1, PopupMenuScope)` 签名，并提供 `scopeIndex` 与 `copyEnabledIndex` 参数索引。该点位适合在宿主已经加入原菜单项之后追加自己的菜单项；它不是完整菜单页面。
 
 `playerSheetSite(): Site` 定位 Salt UI BottomSheetScaffold 对应调用，能够观察宿主 Sheet，即使内容由其他插件提供。
 
