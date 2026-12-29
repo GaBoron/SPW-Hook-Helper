@@ -1,8 +1,8 @@
 package io.github.gaboron.spwhooks;
 
+import io.github.gaboron.spwhooks.internal.ClassEntryReader;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -285,6 +285,7 @@ public final class HostArchiveScan {
                 scanned = true;
                 JarFile jar = jarAccess.open();
                 var entries = jar.entries();
+                var reader = new ClassEntryReader();
                 while (entries.hasMoreElements()) {
                     checkInterrupted();
                     JarEntry entry = entries.nextElement();
@@ -292,15 +293,13 @@ public final class HostArchiveScan {
                     if (!name.endsWith(".class")) continue;
                     scannedEntries++;
 
-                    byte[] bytes;
-                    try (var input = jar.getInputStream(entry)) {
-                        bytes = input.readAllBytes();
-                    }
-                    String pool = new String(bytes, StandardCharsets.ISO_8859_1);
+                    String pool = reader.readPool(jar, entry);
+                    byte[] bytes = null;
 
                     for (Pending<?> pending : missed) {
                         if (pending.failure != null) continue;
                         if (matches(pool, pending.key.prefilters) && matches(pool, pending.key.markers)) {
+                            if (bytes == null) bytes = reader.copyBytes();
                             try {
                                 pending.collector.accept(name, bytes, pool);
                                 checkInterrupted();

@@ -1,11 +1,11 @@
 package io.github.gaboron.spwhooks;
 
+import io.github.gaboron.spwhooks.internal.ClassEntryReader;
 import io.github.gaboron.spwhooks.navigation.HostBytecodeIndex;
 import java.io.*;
 import java.lang.classfile.*;
 import java.lang.classfile.instruction.*;
 import java.lang.reflect.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.jar.JarFile;
 import java.util.function.Predicate;
@@ -44,19 +44,18 @@ public final class HostSymbols {
             for (var role : Role.values()) entries.put(role, new ArrayList<>());
             try (var jar = new JarFile(HostBytecodeIndex.source(anchor).toFile())) {
                 var iterator = jar.entries();
+                var reader = new ClassEntryReader();
                 while (iterator.hasMoreElements()) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Host scan cancelled");
                     var entry = iterator.nextElement();
                     var path = entry.getName();
                     if (!path.endsWith(".class") || path.startsWith("META-INF/")) continue;
-                    try (var input = jar.getInputStream(entry)) {
-                        var pool = new String(input.readAllBytes(), StandardCharsets.ISO_8859_1);
-                        boolean ui = pool.contains(Role.UI.marker);
-                        entries.forEach((role, paths) -> {
-                            if ((ui || !role.marker.startsWith(Role.UI.marker)) && pool.contains(role.marker))
-                                paths.add(path);
-                        });
-                    }
+                    var pool = reader.readPool(jar, entry);
+                    boolean ui = pool.contains(Role.UI.marker);
+                    entries.forEach((role, paths) -> {
+                        if ((ui || !role.marker.startsWith(Role.UI.marker)) && pool.contains(role.marker))
+                            paths.add(path);
+                    });
                 }
                 return entries;
             } catch (IOException error) {

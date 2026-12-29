@@ -34,6 +34,7 @@ final class ArchiveScanFixture {
             checkResourceRelease(root);
             checkArchiveReplacementAndSameMetadata(root);
             checkCorruptAndInvalidArchives(root);
+            checkRetainedClassBytes(root);
             checkLargeArchiveBenchmark(root);
         } finally {
             deleteTree(root);
@@ -49,11 +50,11 @@ final class ArchiveScanFixture {
 
         var scan = HostArchiveScan.create(jarPath.toFile(), cache);
         var okKey = scan.add(simpleTarget("iso.ok", "marker.ok.One"));
-        var throwRuntimeKey = scan.add(throwingOpenCollectorTarget("iso.openRuntime", "marker.bad.Two",
+        var throwRuntimeKey = scan.add(collectorTarget("iso.openRuntime", "marker.bad.Two",
                 () -> { throw new IllegalStateException("openCollector runtime failure"); }));
-        var throwLinkageKey = scan.add(throwingOpenCollectorTarget("iso.openLinkage", "marker.bad.Two",
+        var throwLinkageKey = scan.add(collectorTarget("iso.openLinkage", "marker.bad.Two",
                 () -> { throw new NoClassDefFoundError("org/objectweb/asm/ClassReader"); }));
-        var nullCollectorKey = scan.add(throwingOpenCollectorTarget("iso.openNull", "marker.bad.Two", () -> null));
+        var nullCollectorKey = scan.add(collectorTarget("iso.openNull", "marker.bad.Two", () -> null));
 
         var results = scan.execute();
         if (!results.scannedArchive() || results.scannedEntries() != 2) {
@@ -87,7 +88,7 @@ final class ArchiveScanFixture {
         // If every missed target fails in openCollector, archive should not even be scanned.
         var onlyFailing = HostArchiveScan.create(jarPath.toFile(), reader);
         var cachedOk = onlyFailing.add(simpleTarget("iso.ok", "marker.ok.One"));
-        var onlyBad = onlyFailing.add(throwingOpenCollectorTarget("iso.onlyBad", "marker.bad.Two",
+        var onlyBad = onlyFailing.add(collectorTarget("iso.onlyBad", "marker.bad.Two",
                 () -> { throw new IllegalArgumentException("bad config"); }));
         var res2 = onlyFailing.execute();
         if (res2.scannedArchive() || res2.scannedEntries() != 0) {
@@ -138,7 +139,7 @@ final class ArchiveScanFixture {
 
         // 1. VirtualMachineError in openCollector must propagate immediately.
         var oomOpen = HostArchiveScan.create(jarPath.toFile());
-        oomOpen.add(throwingOpenCollectorTarget("f.oomOpen", "fatal.Marker",
+        oomOpen.add(collectorTarget("f.oomOpen", "fatal.Marker",
                 () -> { throw new OutOfMemoryError("simulated OOM in openCollector"); }));
         expectThrown(OutOfMemoryError.class, oomOpen::execute, "OOM in openCollector");
 
@@ -294,6 +295,33 @@ final class ArchiveScanFixture {
         }
     }
 
+    private static void checkRetainedClassBytes(Path root) throws Exception {
+        var path = root.resolve("retained.jar");
+        var large = "x".repeat(65_535) + "\u00ffkeep";
+        var small = "keep\u0000";
+        try (var out = new JarOutputStream(Files.newOutputStream(path))) {
+            writeEntry(out, "Large.class", large);
+            writeEntry(out, "Empty.class", "");
+            writeEntry(out, "Small.class", small);
+            writeEntry(out, "Noise.class", "unrelated");
+        }
+        var target = collectorTarget("retained", "keep", () -> new HostArchiveScan.Collector<>() {
+            final List<byte[]> retained = new ArrayList<>();
+
+            @Override public void accept(String name, byte[] bytes, String pool) {
+                if (!pool.equals(new String(bytes, StandardCharsets.ISO_8859_1))) throw new AssertionError(name);
+                retained.add(bytes);
+            }
+
+            @Override public String finish(JarFile jar, HookPointCache cache, HookPointCache.HostIdentity id) {
+                var actual = retained.stream().map(bytes -> new String(bytes, StandardCharsets.ISO_8859_1)).toList();
+                if (!actual.equals(List.of(large, small))) throw new AssertionError("Class bytes overwritten or truncated");
+                return "ok";
+            }
+        });
+        HostArchiveScan.resolve(path.toFile(), HookPointCache.disabled(), target);
+    }
+
     private static void checkLargeArchiveBenchmark(Path root) throws Exception {
         int noiseCount = 1_500;
         Path jarPath = root.resolve("large-synthetic-host.jar");
@@ -375,7 +403,7 @@ final class ArchiveScanFixture {
         };
     }
 
-    private static HostArchiveScan.Target<String> throwingOpenCollectorTarget(
+    private static HostArchiveScan.Target<String> collectorTarget(
             String pointId, String marker, java.util.function.Supplier<HostArchiveScan.Collector<String>> supplier) {
         return new HostArchiveScan.Target<>() {
             @Override public String pointId() { return pointId; }

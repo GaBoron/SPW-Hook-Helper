@@ -1,5 +1,6 @@
 package io.github.gaboron.spwhooks.navigation;
 
+import io.github.gaboron.spwhooks.internal.ClassEntryReader;
 import java.lang.classfile.instruction.ConstantInstruction;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -84,26 +85,32 @@ public final class HostBytecodeIndex {
                 while (paths.hasNext()) {
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Host UI discovery cancelled");
                     var path = paths.next();
-                    parse(Files.readAllBytes(path), bodies, types);
+                    var bytes = Files.readAllBytes(path);
+                    if (isCandidate(new String(bytes, StandardCharsets.ISO_8859_1))) parse(bytes, bodies, types);
                 }
             }
         } else try (var jar = new JarFile(source.toFile())) {
-            for (var entry : Collections.list(jar.entries())) {
+            var reader = new ClassEntryReader();
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
                 if (!entry.getName().endsWith(".class")) continue;
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Host UI discovery cancelled");
-                try (var input = jar.getInputStream(entry)) { parse(input.readAllBytes(), bodies, types); }
+                if (isCandidate(reader.readPool(jar, entry))) parse(reader.copyBytes(), bodies, types);
             }
         }
         return new HostBytecodeIndex(bodies, types);
     }
 
-    private static void parse(byte[] bytes, List<Body> bodies, List<Type> types) {
+    private static boolean isCandidate(String pool) {
         // Restrict indexing to UI/navigation code, including host classes relocated into Compose.
-        var pool = new String(bytes, StandardCharsets.ISO_8859_1);
-        if (!pool.contains("androidx/compose/runtime/Composer") && !pool.contains("androidx/navigation3/runtime/NavBackStack")
-            && !pool.contains("androidx/compose/runtime/MutableState")
-            && !pool.contains("androidx/compose/runtime/ProvidableCompositionLocal")
-            && !pool.contains("com/xuncorp/pisces/PiscesMediaItem")) return;
+        return pool.contains("androidx/compose/runtime/Composer") || pool.contains("androidx/navigation3/runtime/NavBackStack")
+            || pool.contains("androidx/compose/runtime/MutableState")
+            || pool.contains("androidx/compose/runtime/ProvidableCompositionLocal")
+            || pool.contains("com/xuncorp/pisces/PiscesMediaItem");
+    }
+
+    private static void parse(byte[] bytes, List<Body> bodies, List<Type> types) {
         var model = ClassFile.of().parse(bytes);
         var owner = model.thisClass().asInternalName();
         var ownFields = model.fields().stream().map(f -> new Field(owner, f.fieldName().stringValue(), f.fieldType().stringValue())).toList();

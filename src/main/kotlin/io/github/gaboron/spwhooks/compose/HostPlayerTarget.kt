@@ -3,6 +3,7 @@
 package io.github.gaboron.spwhooks.compose
 
 import io.github.gaboron.spwhooks.HookPointCache
+import io.github.gaboron.spwhooks.internal.ClassEntryReader
 import java.io.IOException
 import java.lang.classfile.Attributes
 import java.lang.classfile.ClassFile
@@ -57,6 +58,7 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
         }
 
         private const val COMPOSER = "Landroidx/compose/runtime/Composer;"
+        private const val SURFACE_SUFFIX = "${COMPOSER}I)V"
         private const val SURFACE = "com.xuncorp.voxzen.ui.main.surface.MainSurface"
         private const val CONTENT_TRACE = "${SURFACE}Content ("
         private const val ROOT_TRACE = "$SURFACE ("
@@ -89,12 +91,16 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
             val scan = Scan()
             if (Files.isDirectory(archive)) {
                 Files.walk(archive).use { files ->
-                    files.filter { it.toString().endsWith(".class") }.forEach { scan.parse(Files.readAllBytes(it)) }
+                    files.filter { it.toString().endsWith(".class") }.forEach {
+                        val bytes = Files.readAllBytes(it)
+                        scan.parse(String(bytes, Charsets.ISO_8859_1)) { bytes }
+                    }
                 }
             } else {
                 JarFile(archive.toFile()).use { jar ->
+                    val reader = ClassEntryReader()
                     for (entry in jar.entries()) {
-                        if (entry.name.endsWith(".class")) scan.parse(jar.getInputStream(entry).use { it.readAllBytes() })
+                        if (entry.name.endsWith(".class")) scan.parse(reader.readPool(jar, entry)) { reader.copyBytes() }
                     }
                 }
             }
@@ -109,11 +115,10 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
         private val bodies = mutableListOf<Body>()
         private val sheetLocals = mutableListOf<Member>()
 
-        fun parse(bytes: ByteArray) {
+        inline fun parse(pool: String, bytes: () -> ByteArray) {
             if (Thread.currentThread().isInterrupted) throw CancellationException()
-            val pool = String(bytes, Charsets.ISO_8859_1)
             if (COMPOSER !in pool && SHEET_LOCAL !in pool) return
-            val type = classFile.parse(bytes)
+            val type = classFile.parse(bytes())
             val owner = type.thisClass().asInternalName()
             for (method in type.methods()) {
                 val code = method.code().orElse(null) ?: continue
@@ -127,8 +132,13 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                 var trace: String? = null
                 for (instruction in code) {
                     when (instruction) {
-                        is InvokeInstruction -> calls += Call(Member(instruction.owner().asInternalName(),
-                            instruction.name().stringValue(), instruction.type().stringValue()), instruction.opcode())
+                        is InvokeInstruction -> {
+                            // Keep every possible surface call (including wrong opcodes) for uniqueness checks.
+                            val signature = instruction.type().stringValue()
+                            if (!signature.endsWith(SURFACE_SUFFIX) && signature != LOCAL && signature != "()Z") continue
+                            calls += Call(Member(instruction.owner().asInternalName(),
+                                instruction.name().stringValue(), signature), instruction.opcode())
+                        }
                         is ConstantInstruction.LoadConstantInstruction -> {
                             val text = (instruction.constantEntry() as? StringEntry)?.stringValue() ?: continue
                             val role = when {
@@ -143,12 +153,14 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                         else -> Unit
                     }
                 }
-                bodies += Body(Member(owner, method.methodName().stringValue(), descriptor), calls, trace)
+                if (trace != null || calls.isNotEmpty()) {
+                    bodies += Body(Member(owner, method.methodName().stringValue(), descriptor), calls, trace)
+                }
             }
         }
 
         fun resolve(): HostPlayerTarget {
-            val surface = bodies.filter { it.trace == ROOT_TRACE && it.member.descriptor.endsWith("${COMPOSER}I)V") }
+            val surface = bodies.filter { it.trace == ROOT_TRACE && it.member.descriptor.endsWith(SURFACE_SUFFIX) }
                 .unique("main surface").member
             val content = bodies.filter { it.trace == CONTENT_TRACE && it.member.owner == surface.owner }
                 .unique("main surface content")
