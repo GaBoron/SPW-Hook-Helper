@@ -93,17 +93,17 @@ println(HostEvent.changeVolume.label())
 
 接收者必须是当前界面中的 Navigator 实例；路由参数必须是宿主的 ScreenRoute。构造一个自己的同名类、传入路径字符串或将其他窗口的导航实例当作当前 Navigator，均不符合签名。
 
-## 静态 Compose 回调
+## Compose 界面回调与搜索状态
 
-以下事件不是某个单例对象的普通成员方法，而是 Helper 从实际 UI 调用关系中解析的静态回调：
+以下事件不是某个单例对象的普通成员方法，而是 Helper 从实际 UI 调用关系中解析的回调或状态方法：
 
-- `playSelection(Set): Unit`：播放多选曲目。
-- `openSearch(MutableState): Unit`：展开搜索。
-- `closeSearch(TextFieldState, MutableState): Unit`：关闭搜索。
+- `playSelection(Set): Unit`：播放多选曲目（静态回调）。
+- `openSearch`：展开搜索。在早期宿主结构下解析为静态回调 `(MutableState): Unit`，在状态持有者结构下解析为搜索栏状态对象的实例方法 `(): Unit/void`。
+- `closeSearch`：关闭搜索。在早期宿主结构下解析为静态回调 `(TextFieldState, MutableState): Unit`，在状态持有者结构下解析为搜索栏状态对象的实例方法 `(TextFieldState): Unit/void`。
 
-解析时，选择项回调须包含设置队列并播放的调用关系；搜索回调须具有相应布尔状态写入行为，并由实际 DisposableEffect 注册。这样同签名的动画回调不会被误认为搜索命令。
+解析时，选择项回调须包含设置队列并播放的调用关系；搜索事件须由实际 `DisposableEffect` 注册链路定位，并验证相应的布尔展开状态写入行为。这样同签名的动画回调不会被误认为搜索命令。
 
-这些回调需要真实的界面状态对象。不要凭空构造一个 MutableState 后认为能操作宿主现有界面。静态方法的反射接收者为 null。
+挂钩时应直接使用 `resolve(loader)` 返回的 `Method` 声明类与参数类型，不假设固定接收者或固定形参列表；不要凭空构造界面状态对象调用宿主搜索操作。
 
 ## 曲库 repository：数据查询与变更
 

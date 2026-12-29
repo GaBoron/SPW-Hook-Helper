@@ -127,7 +127,7 @@ val method = with(ui) {
 - `page`、`caller`、`parameters`：主页面及调用方、业务参数。
 - `theme`、`chrome`、`glassEnabled`、`glassCaller`：主题、外围组件和玻璃背景相关调用点。
 - `sheetLocal`、`sheetExpanded`、`sheetBottom`、`sheetProgress`：Sheet 状态与进度。
-- `moreMenu`、`pointerSetting`、`fullscreenCaption`：可选更多菜单、鼠标设置及全屏标题栏。
+- `moreMenu`、`pointerSetting`、`fullscreenCaption`：可选更多菜单、鼠标设置及全屏标题栏。其中 `moreMenu` 除 `builder`、`artistNames`、`library`、`trackFlow`、`mediaId`、`playerState` 外，在新版歌词操作菜单结构下还提供可选的 `lyricsActionFactory` 与 `lyricsActionEnabled`。
 - `windowPlayerMount`、`captionThemeCallers`：窗口播放器挂载及相关调用方。
 
 成员描述符包含 `owner`、`name`、`descriptor`，必要时使用 `Members.method(loader, owner, name, descriptor)` 获取反射方法。可选结构为空表示该能力未成功识别；调用插件仍应保证主功能可用。

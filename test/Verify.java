@@ -74,7 +74,9 @@ public class Verify {
         if (!mix.getId().equals(hooks.resolve(MEDIA_ID))) throw new AssertionError("mix identity");
         var archive = io.github.gaboron.spwhooks.audio.MixTargets.INSTANCE.archive(hooks.loader());
         io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget.Companion.discover(archive, HookPointCache.disabled());
-        io.github.gaboron.spwhooks.compose.NativePlayerTarget.Companion.discover(archive);
+        var nativePlayer = io.github.gaboron.spwhooks.compose.NativePlayerTarget.Companion.discover(archive);
+        if (nativePlayer.getMoreMenu() == null) throw new AssertionError("missing moreMenu");
+        System.out.println("Native moreMenu " + nativePlayer.getMoreMenu());
         io.github.gaboron.spwhooks.compose.HostPlayerTarget.discover(archive.toPath());
         var sidebar = io.github.gaboron.spwhooks.compose.SidebarSymbols.Companion.resolve(hooks.loader());
         System.out.println("Sidebar caller " + sidebar.getRowCaller());

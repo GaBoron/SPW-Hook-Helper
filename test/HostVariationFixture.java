@@ -3,10 +3,13 @@ package io.github.gaboron.spwhooks;
 import io.github.gaboron.spwhooks.audio.MixTargets;
 import io.github.gaboron.spwhooks.compose.HostPlayerTarget;
 import io.github.gaboron.spwhooks.compose.NativePlayerTarget;
+import io.github.gaboron.spwhooks.lyrics.LyricsReloadTarget;
 import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget;
 import io.github.gaboron.spwhooks.navigation.HostBytecodeIndex;
 import io.github.gaboron.spwhooks.navigation.HostUiDiscovery;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import java.io.IOException;
 import java.net.URL;
@@ -39,6 +42,8 @@ final class HostVariationFixture {
         Path root = Files.createTempDirectory("spw-host-variation-test-");
         try {
             checkEvents(root);
+            checkSearchEvents(root);
+            checkLyricsReloadVariations(root);
             checkLyricsVariations(root);
             checkMixVariations(root);
             checkHostPlayerVariations(root);
@@ -96,6 +101,279 @@ final class HostVariationFixture {
                 }
                 if (!HostEvent.searchTracks.resolve(loader).getName().equals("query"))
                     throw new AssertionError("sibling event");
+            }
+        }
+    }
+
+    private static void checkSearchEvents(Path root) throws Exception {
+        String controller = SpwHooks.CONTROLLER.replace('.', '/');
+        String mutableState = "androidx/compose/runtime/MutableState";
+        String textFieldState = "androidx/compose/foundation/text/input/TextFieldState";
+        String effectScope = "androidx/compose/runtime/DisposableEffectScope";
+        String effectResult = "androidx/compose/runtime/DisposableEffectResult";
+        Handle metafactory = new Handle(
+                Opcodes.H_INVOKESTATIC,
+                "java/lang/invoke/LambdaMetafactory",
+                "metafactory",
+                "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                        + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                        + "Ljava/lang/invoke/CallSite;",
+                false);
+
+        // 1. Legacy MutableState callback structure.
+        var legacyJar = new SyntheticHostBuilder();
+        legacyJar.addClass(controller, SyntheticHostBuilder::emitDefaultConstructor);
+        legacyJar.addClass(mutableState, cw -> {});
+        legacyJar.addClass(textFieldState, cw -> {});
+        legacyJar.addClass(effectScope, cw -> {});
+        legacyJar.addClass(effectResult, cw -> {});
+        legacyJar.addClass("search/LegacyBar", cw -> {
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "render", "()V", null, mv -> {
+                mv.visitLdcInsn("com.xuncorp.voxzen.ui.component.ScreenSearchBar (ScreenSearchBar.kt:10)");
+                mv.visitInsn(Opcodes.POP);
+                mv.visitInsn(Opcodes.RETURN);
+            });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "setExpanded",
+                    "(L" + mutableState + ";Z)V", null, mv -> mv.visitInsn(Opcodes.RETURN));
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "openCb",
+                    "(L" + mutableState + ";)Lkotlin/Unit;", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitInsn(Opcodes.ICONST_1);
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "search/LegacyBar", "setExpanded",
+                                "(L" + mutableState + ";Z)V", false);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "closeCb",
+                    "(L" + textFieldState + ";L" + mutableState + ";)Lkotlin/Unit;", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 1);
+                        mv.visitInsn(Opcodes.ICONST_0);
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "search/LegacyBar", "setExpanded",
+                                "(L" + mutableState + ";Z)V", false);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "effect",
+                    "(L" + effectScope + ";)L" + effectResult + ";", null, mv -> {
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInvokeDynamicInsn("invoke", "(L" + mutableState + ";)" + FN0, metafactory,
+                                Type.getMethodType("()Ljava/lang/Object;"),
+                                new Handle(Opcodes.H_INVOKESTATIC, "search/LegacyBar", "openCb",
+                                        "(L" + mutableState + ";)Lkotlin/Unit;", false),
+                                Type.getMethodType("()Lkotlin/Unit;"));
+                        mv.visitInsn(Opcodes.POP);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInvokeDynamicInsn("invoke", "(L" + textFieldState + ";L" + mutableState + ";)" + FN0,
+                                metafactory,
+                                Type.getMethodType("()Ljava/lang/Object;"),
+                                new Handle(Opcodes.H_INVOKESTATIC, "search/LegacyBar", "closeCb",
+                                        "(L" + textFieldState + ";L" + mutableState + ";)Lkotlin/Unit;", false),
+                                Type.getMethodType("()Lkotlin/Unit;"));
+                        mv.visitInsn(Opcodes.POP);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+        });
+        try (var loader = new URLClassLoader(
+                new URL[]{legacyJar.writeJar(root.resolve("search-legacy.jar")).toUri().toURL()},
+                HostVariationFixture.class.getClassLoader())) {
+            if (!"openCb".equals(HostEvent.openSearch.resolve(loader).getName())
+                    || !"closeCb".equals(HostEvent.closeSearch.resolve(loader).getName())) {
+                throw new AssertionError("legacy search events mismatch");
+            }
+        }
+
+        // 2. State-holder structure (DisposableEffect delegates to state-holder open/close methods).
+        var holderJar = new SyntheticHostBuilder();
+        holderJar.addClass(controller, SyntheticHostBuilder::emitDefaultConstructor);
+        holderJar.addClass(mutableState, cw -> {
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "setValue", "(Ljava/lang/Object;)V", null,
+                    mv -> mv.visitInsn(Opcodes.RETURN));
+        });
+        holderJar.addClass(textFieldState, cw -> {});
+        holderJar.addClass(effectScope, cw -> {});
+        holderJar.addClass(effectResult, cw -> {});
+        holderJar.addClass("search/StateHolder", cw -> {
+            SyntheticHostBuilder.emitDefaultConstructor(cw);
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE, "setFlag", "(Z)V", null, mv -> {
+                mv.visitInsn(Opcodes.ACONST_NULL);
+                mv.visitInsn(Opcodes.ACONST_NULL);
+                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, mutableState, "setValue", "(Ljava/lang/Object;)V", true);
+                mv.visitInsn(Opcodes.RETURN);
+            });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "openBar", "()V", null, mv -> {
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitInsn(Opcodes.ICONST_1);
+                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "search/StateHolder", "setFlag", "(Z)V", false);
+                mv.visitInsn(Opcodes.RETURN);
+            });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "closeBar", "(L" + textFieldState + ";)V", null, mv -> {
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitInsn(Opcodes.ICONST_0);
+                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "search/StateHolder", "setFlag", "(Z)V", false);
+                mv.visitInsn(Opcodes.RETURN);
+            });
+        });
+        holderJar.addClass("search/HolderBar", cw -> {
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "render", "()V", null, mv -> {
+                mv.visitLdcInsn("com.xuncorp.voxzen.ui.component.ScreenSearchBar (ScreenSearchBar.kt:153)");
+                mv.visitInsn(Opcodes.POP);
+                mv.visitInsn(Opcodes.RETURN);
+            });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "openDelegate",
+                    "(Lsearch/StateHolder;)Lkotlin/Unit;", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "search/StateHolder", "openBar", "()V", false);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "closeDelegate",
+                    "(Lsearch/StateHolder;L" + textFieldState + ";)Lkotlin/Unit;", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitVarInsn(Opcodes.ALOAD, 1);
+                        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "search/StateHolder", "closeBar",
+                                "(L" + textFieldState + ";)V", false);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+            SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "effect",
+                    "(Lsearch/StateHolder;L" + textFieldState + ";L" + effectScope + ";)L" + effectResult + ";", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitInvokeDynamicInsn("invoke", "(Lsearch/StateHolder;)" + FN0, metafactory,
+                                Type.getMethodType("()Ljava/lang/Object;"),
+                                new Handle(Opcodes.H_INVOKESTATIC, "search/HolderBar", "openDelegate",
+                                        "(Lsearch/StateHolder;)Lkotlin/Unit;", false),
+                                Type.getMethodType("()Lkotlin/Unit;"));
+                        mv.visitInsn(Opcodes.POP);
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitVarInsn(Opcodes.ALOAD, 1);
+                        mv.visitInvokeDynamicInsn("invoke", "(Lsearch/StateHolder;L" + textFieldState + ";)" + FN0,
+                                metafactory,
+                                Type.getMethodType("()Ljava/lang/Object;"),
+                                new Handle(Opcodes.H_INVOKESTATIC, "search/HolderBar", "closeDelegate",
+                                        "(Lsearch/StateHolder;L" + textFieldState + ";)Lkotlin/Unit;", false),
+                                Type.getMethodType("()Lkotlin/Unit;"));
+                        mv.visitInsn(Opcodes.POP);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ARETURN);
+                    });
+        });
+        try (var loader = new URLClassLoader(
+                new URL[]{holderJar.writeJar(root.resolve("search-holder.jar")).toUri().toURL()},
+                HostVariationFixture.class.getClassLoader())) {
+            var open = HostEvent.openSearch.resolve(loader);
+            var close = HostEvent.closeSearch.resolve(loader);
+            if (!"search.StateHolder".equals(open.getDeclaringClass().getName()) || !"openBar".equals(open.getName())
+                    || !"search.StateHolder".equals(close.getDeclaringClass().getName()) || !"closeBar".equals(close.getName())) {
+                throw new AssertionError("state-holder search events mismatch: " + open + " / " + close);
+            }
+        }
+    }
+
+    private static void checkLyricsReloadVariations(Path root) throws Exception {
+        String media = SpwHooks.MEDIA.replace('.', '/');
+        String loaderClass = "com/xuncorp/voxzen/service/PlaybackLyricsLoader";
+        for (boolean viaDefaultBridge : List.of(false, true)) {
+            var jar = new SyntheticHostBuilder();
+            jar.addClass(media, cw -> {
+                cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "id", "Ljava/lang/String;", null, null).visitEnd();
+                SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "getId", "()Ljava/lang/String;", null, mv -> {
+                    mv.visitVarInsn(Opcodes.ALOAD, 0);
+                    mv.visitFieldInsn(Opcodes.GETFIELD, media, "id", "Ljava/lang/String;");
+                    mv.visitInsn(Opcodes.ARETURN);
+                });
+                SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, mv -> {
+                    mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+                    mv.visitInsn(Opcodes.DUP);
+                    mv.visitLdcInsn("Media(id=");
+                    mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "(Ljava/lang/String;)V", false);
+                    mv.visitVarInsn(Opcodes.ALOAD, 0);
+                    mv.visitFieldInsn(Opcodes.GETFIELD, media, "id", "Ljava/lang/String;");
+                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                            "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
+                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;", false);
+                    mv.visitInsn(Opcodes.ARETURN);
+                });
+            });
+            jar.addClass(loaderClass, cw -> {
+                cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "lock", "Ljava/lang/Object;", null, null).visitEnd();
+                cw.visitField(Opcodes.ACC_PRIVATE, "generation", "J", null, null).visitEnd();
+                cw.visitField(Opcodes.ACC_PRIVATE, "displayRevision", "J", null, null).visitEnd();
+                SyntheticHostBuilder.emitDefaultConstructor(cw);
+                // Distractor method incrementing displayRevision.
+                SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "refreshDisplay", "()V", null, mv -> {
+                    mv.visitVarInsn(Opcodes.ALOAD, 0);
+                    mv.visitInsn(Opcodes.DUP);
+                    mv.visitFieldInsn(Opcodes.GETFIELD, loaderClass, "displayRevision", "J");
+                    mv.visitInsn(Opcodes.LCONST_1);
+                    mv.visitInsn(Opcodes.LADD);
+                    mv.visitFieldInsn(Opcodes.PUTFIELD, loaderClass, "displayRevision", "J");
+                    mv.visitInsn(Opcodes.RETURN);
+                });
+                if (viaDefaultBridge) {
+                    SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE, "startLoad", "(Ljava/lang/Object;)V", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitInsn(Opcodes.DUP);
+                        mv.visitFieldInsn(Opcodes.GETFIELD, loaderClass, "generation", "J");
+                        mv.visitInsn(Opcodes.LCONST_1);
+                        mv.visitInsn(Opcodes.LADD);
+                        mv.visitFieldInsn(Opcodes.PUTFIELD, loaderClass, "generation", "J");
+                        mv.visitInsn(Opcodes.RETURN);
+                    });
+                    SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, "startLoad$default",
+                            "(L" + loaderClass + ";Ljava/lang/Object;ILjava/lang/Object;)V", null, mv -> {
+                                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                                mv.visitVarInsn(Opcodes.ALOAD, 1);
+                                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, loaderClass, "startLoad",
+                                        "(Ljava/lang/Object;)V", false);
+                                mv.visitInsn(Opcodes.RETURN);
+                            });
+                } else {
+                    SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PRIVATE, "startLoad", "()V", null, mv -> {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitInsn(Opcodes.DUP);
+                        mv.visitFieldInsn(Opcodes.GETFIELD, loaderClass, "generation", "J");
+                        mv.visitInsn(Opcodes.LCONST_1);
+                        mv.visitInsn(Opcodes.LADD);
+                        mv.visitFieldInsn(Opcodes.PUTFIELD, loaderClass, "generation", "J");
+                        mv.visitInsn(Opcodes.RETURN);
+                    });
+                }
+                SyntheticHostBuilder.emitMethod(cw, Opcodes.ACC_PUBLIC, "reload", "(Ljava/lang/String;)V", null, mv -> {
+                    mv.visitVarInsn(Opcodes.ALOAD, 0);
+                    mv.visitFieldInsn(Opcodes.GETFIELD, loaderClass, "lock", "Ljava/lang/Object;");
+                    mv.visitInsn(Opcodes.DUP);
+                    mv.visitVarInsn(Opcodes.ASTORE, 2);
+                    mv.visitInsn(Opcodes.MONITORENTER);
+                    mv.visitInsn(Opcodes.ACONST_NULL);
+                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, media, "getId", "()Ljava/lang/String;", false);
+                    mv.visitInsn(Opcodes.POP);
+                    if (viaDefaultBridge) {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ICONST_1);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, loaderClass, "startLoad$default",
+                                "(L" + loaderClass + ";Ljava/lang/Object;ILjava/lang/Object;)V", false);
+                    } else {
+                        mv.visitVarInsn(Opcodes.ALOAD, 0);
+                        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, loaderClass, "startLoad", "()V", false);
+                    }
+                    mv.visitVarInsn(Opcodes.ALOAD, 2);
+                    mv.visitInsn(Opcodes.MONITOREXIT);
+                    mv.visitInsn(Opcodes.RETURN);
+                });
+            });
+            try (var loader = new URLClassLoader(
+                    new URL[]{jar.writeJar(root.resolve("lyrics-reload-" + viaDefaultBridge + ".jar")).toUri().toURL()},
+                    HostVariationFixture.class.getClassLoader())) {
+                var target = new LyricsReloadTarget(loader.loadClass(loaderClass.replace('/', '.')));
+                if (!"reload".equals(target.getReload().getName())
+                        || !"lock".equals(target.getLock().getName())
+                        || !"generation".equals(target.getGeneration().getName())) {
+                    throw new AssertionError("LyricsReloadTarget mismatch (bridge=" + viaDefaultBridge + ")");
+                }
             }
         }
     }

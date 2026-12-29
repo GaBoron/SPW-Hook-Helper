@@ -137,10 +137,16 @@ final class CacheFixture {
                     new HostPlayerTarget.Member("a/L", "l", "()Ljava/lang/Object;"),
                     new HostPlayerTarget.Member("a/E", "e", "()Z"));
             var m = new NativePlayerTarget.Member("a/N", "n", "()V");
+            var menuBuilder = new NativePlayerTarget.Member("a/M", "b",
+                    "(Lcom/xuncorp/voxzen/data/entity/Track;Lcom/xuncorp/pisces/PiscesMediaItem;"
+                            + "Lcom/xuncorp/voxzen/ui/navigation/Navigator;"
+                            + "Lcom/xuncorp/voxzen/service/PlaybackLyricsContent;Z"
+                            + "Landroidx/compose/runtime/State;Lkotlin/jvm/functions/Function1;"
+                            + "Lcom/moriafly/salt/ui/popup/PopupMenuScope;)Lkotlin/Unit;");
             var nativePlayer = new NativePlayerTarget(
                     m, "c/Caller", m, List.of(new NativePlayerTarget.Chrome(m, "c/C")),
                     m, m, m, m, m, m,
-                    new NativePlayerTarget.MoreMenu(m, m, m, m, m, m),
+                    new NativePlayerTarget.MoreMenu(menuBuilder, m, m, m, m, m, m, m),
                     new NativePlayerTarget.PointerSetting(m, Set.of(m)),
                     new NativePlayerTarget.WindowPlayerMount(m, m),
                     List.of(m),

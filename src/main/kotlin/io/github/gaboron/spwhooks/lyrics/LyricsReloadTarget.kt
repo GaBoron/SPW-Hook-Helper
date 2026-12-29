@@ -43,10 +43,22 @@ internal class LyricsReloadTarget(type: Class<*>) {
         }.first() as FieldInstruction
         lock = Members.field(loader, owner, monitor.name().stringValue(), monitor.type().stringValue())
         val start = code.filterIsInstance<InvokeInstruction>().single {
-            it.owner().asInternalName() == owner && it.type().equalsString("()V") &&
-                it.opcode() in setOf(Opcode.INVOKEVIRTUAL, Opcode.INVOKESPECIAL)
+            it.owner().asInternalName() == owner && it.type().stringValue().endsWith(")V") && (
+                it.opcode() in setOf(Opcode.INVOKEVIRTUAL, Opcode.INVOKESPECIAL) ||
+                    (it.opcode() == Opcode.INVOKESTATIC && it.type().stringValue().startsWith("(L$owner;"))
+                )
         }
-        val load = methods.single { it.methodName() == start.name() && it.methodType() == start.type() }
+        val callee = methods.single { it.methodName() == start.name() && it.methodType() == start.type() }
+        // Kotlin generates a static $default trampoline when startLoad has optional parameters.
+        val load = if (Modifier.isStatic(callee.flags().flagsMask())) {
+            val target = HostSymbols.code(callee).filterIsInstance<InvokeInstruction>().single {
+                it.owner().asInternalName() == owner && it.type().stringValue().endsWith(")V") &&
+                    it.opcode() in setOf(Opcode.INVOKEVIRTUAL, Opcode.INVOKESPECIAL)
+            }
+            methods.single { it.methodName() == target.name() && it.methodType() == target.type() }
+        } else {
+            callee
+        }
         val counter = HostSymbols.code(load).windowed(4).single { (read, one, add, write) ->
             read is FieldInstruction && read.opcode() == Opcode.GETFIELD && read.owner().asInternalName() == owner &&
                 read.type().equalsString("J") && one.opcode() == Opcode.LCONST_1 && add.opcode() == Opcode.LADD &&

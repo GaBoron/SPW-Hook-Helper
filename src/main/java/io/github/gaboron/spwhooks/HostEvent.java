@@ -115,41 +115,112 @@ public enum HostEvent {
     }
 
     private Method callback(ClassLoader loader) throws ReflectiveOperationException {
+        if (role == Role.SEARCH) return searchCallback(loader);
         var body = uniqueBody(loader, role, m -> {
             if (!Modifier.isStatic(m.flags().flagsMask()) || !m.methodType().equalsString(descriptor)) return false;
             var model = m.parent().orElseThrow();
             if (model.methods().stream().noneMatch(other -> marked(other, role))) return false;
-            if (this == playSelection) {
-                var controller = SpwHooks.CONTROLLER.replace('.', '/');
-                return calls(m, controller, "setPlaybackQueue", "(Ljava/util/List;I)V")
-                        && calls(m, controller, "play", "()V");
-            }
-            return searchRegistration(model, m);
+            var controller = SpwHooks.CONTROLLER.replace('.', '/');
+            return calls(m, controller, "setPlaybackQueue", "(Ljava/util/List;I)V")
+                    && calls(m, controller, "play", "()V");
         });
         return HostSymbols.resolve(loader, body);
     }
 
-    // Animated content has identical toggle lambdas. Only bind the registered effect callback.
-    private boolean searchRegistration(ClassModel model, MethodModel callback) {
-        var internal = model.thisClass().asInternalName();
-        var ops = code(callback);
-        int writes = 0;
+    // Animated content has identical toggle lambdas. Only bind through the registered effect callback.
+    private Method searchCallback(ClassLoader loader) throws ReflectiveOperationException {
+        try {
+            var models = HostSymbols.candidates(loader.loadClass(SpwHooks.CONTROLLER), Role.SEARCH).stream()
+                    .filter(c -> c.methods().stream().anyMatch(m -> marked(m, Role.SEARCH)))
+                    .toList();
+            var model = SpwHooks.unique(models.toArray(ClassModel[]::new), c -> true, Role.SEARCH.name());
+            var internal = model.thisClass().asInternalName();
+            var handles = model.methods().stream()
+                    .filter(m -> m.code().isPresent() && m.methodType().stringValue()
+                            .endsWith("Landroidx/compose/runtime/DisposableEffectScope;)Landroidx/compose/runtime/DisposableEffectResult;"))
+                    .flatMap(m -> code(m).stream())
+                    .filter(InvokeDynamicInstruction.class::isInstance)
+                    .map(InvokeDynamicInstruction.class::cast)
+                    .flatMap(i -> i.bootstrapArgs().stream())
+                    .filter(DirectMethodHandleDesc.class::isInstance)
+                    .map(DirectMethodHandleDesc.class::cast)
+                    .filter(h -> h.owner().descriptorString().equals("L" + internal + ";")
+                            && h.lookupDescriptor().endsWith(")Lkotlin/Unit;"))
+                    .toList();
+            var matches = new java.util.ArrayList<MethodModel>();
+            for (var handle : handles) {
+                var cb = model.methods().stream()
+                        .filter(m -> Modifier.isStatic(m.flags().flagsMask()) && m.code().isPresent()
+                                && m.methodName().equalsString(handle.methodName())
+                                && m.methodType().equalsString(handle.lookupDescriptor()))
+                        .findFirst().orElse(null);
+                if (cb == null) continue;
+                if (cb.methodType().equalsString(descriptor) && writesFlag(cb, internal,
+                        "(Landroidx/compose/runtime/MutableState;Z)V", Opcode.INVOKESTATIC)) {
+                    matches.add(cb);
+                    continue;
+                }
+                var delegated = resolveSearchStateMethod(loader, cb);
+                if (delegated != null) matches.add(delegated);
+            }
+            return HostSymbols.resolve(loader, SpwHooks.unique(matches.toArray(MethodModel[]::new), m -> true, Role.SEARCH.name()));
+        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+            throw new ReflectiveOperationException(Role.SEARCH.name(), e);
+        }
+    }
+
+    private MethodModel resolveSearchStateMethod(ClassLoader loader, MethodModel callback)
+            throws ReflectiveOperationException, java.io.IOException {
+        var desc = callback.methodType().stringValue();
+        String suffix = this == openSearch ? ";)Lkotlin/Unit;"
+                : ";Landroidx/compose/foundation/text/input/TextFieldState;)Lkotlin/Unit;";
+        if (!desc.startsWith("(L") || !desc.endsWith(suffix)) return null;
+        String stateOwner = desc.substring(2, desc.length() - suffix.length());
+        if (stateOwner.isEmpty() || stateOwner.indexOf(';') >= 0
+                || stateOwner.equals("androidx/compose/runtime/MutableState")) return null;
+        String expectedTargetDesc = this == openSearch ? "()V"
+                : "(Landroidx/compose/foundation/text/input/TextFieldState;)V";
+        var calls = code(callback).stream()
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .filter(c -> c.opcode() == Opcode.INVOKEVIRTUAL && c.owner().asInternalName().equals(stateOwner)
+                        && c.type().equalsString(expectedTargetDesc))
+                .toList();
+        if (calls.size() != 1) return null;
+        var call = calls.getFirst();
+        var stateMethods = HostSymbols.methods(loader.loadClass(stateOwner.replace('/', '.')));
+        var target = stateMethods.stream()
+                .filter(m -> !Modifier.isStatic(m.flags().flagsMask()) && m.code().isPresent()
+                        && m.methodName().equalsString(call.name().stringValue())
+                        && m.methodType().equalsString(expectedTargetDesc))
+                .findFirst().orElse(null);
+        if (target == null) return null;
+        var setter = singleFlagWrite(target, stateOwner, "(Z)V", Opcode.INVOKESPECIAL, Opcode.INVOKEVIRTUAL);
+        if (setter == null) return null;
+        boolean updatesMutableState = stateMethods.stream().anyMatch(m -> m.code().isPresent()
+                && m.methodName().equalsString(setter.name().stringValue())
+                && m.methodType().equalsString("(Z)V")
+                && calls(m, "androidx/compose/runtime/MutableState", "setValue", "(Ljava/lang/Object;)V"));
+        return updatesMutableState ? target : null;
+    }
+
+    private boolean writesFlag(MethodModel method, String owner, String setterDesc, Opcode... opcodes) {
+        return singleFlagWrite(method, owner, setterDesc, opcodes) != null;
+    }
+
+    private InvokeInstruction singleFlagWrite(MethodModel method, String owner, String setterDesc, Opcode... opcodes) {
+        var allowed = java.util.Set.of(opcodes);
+        var expected = this == openSearch ? Opcode.ICONST_1 : Opcode.ICONST_0;
+        var ops = code(method);
+        InvokeInstruction match = null;
         for (int i = 1; i < ops.size(); i++) {
-            if (ops.get(i) instanceof InvokeInstruction call && call.opcode() == Opcode.INVOKESTATIC
-                    && call.owner().asInternalName().equals(internal)
-                    && call.type().equalsString("(Landroidx/compose/runtime/MutableState;Z)V")) {
-                if (ops.get(i - 1).opcode() != (this == openSearch ? Opcode.ICONST_1 : Opcode.ICONST_0)) return false;
-                writes++;
+            if (ops.get(i) instanceof InvokeInstruction call && allowed.contains(call.opcode())
+                    && call.owner().asInternalName().equals(owner)
+                    && call.type().equalsString(setterDesc)) {
+                if (ops.get(i - 1).opcode() != expected || match != null) return null;
+                match = call;
             }
         }
-        return writes == 1 && model.methods().stream().filter(m -> m.code().isPresent()
-                && m.methodType().stringValue().endsWith("Landroidx/compose/runtime/DisposableEffectScope;)Landroidx/compose/runtime/DisposableEffectResult;"))
-                .flatMap(m -> code(m).stream()).filter(InvokeDynamicInstruction.class::isInstance)
-                .map(InvokeDynamicInstruction.class::cast).flatMap(i -> i.bootstrapArgs().stream())
-                .filter(arg -> arg instanceof DirectMethodHandleDesc handle
-                        && handle.owner().descriptorString().equals("L" + internal + ";")
-                        && callback.methodName().equalsString(handle.methodName())
-                        && descriptor.equals(handle.lookupDescriptor())).count() == 1;
+        return match;
     }
 
     public String label() {

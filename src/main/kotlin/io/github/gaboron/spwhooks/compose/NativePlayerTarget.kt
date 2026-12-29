@@ -31,13 +31,15 @@ data class NativePlayerTarget(
         val parameters: List<String> get() = Type.getArgumentTypes(descriptor)
             .takeWhile { it.descriptor != COMPOSER }.map { it.className }
     }
-    data class MoreMenu(
+    data class MoreMenu @JvmOverloads constructor(
         val builder: Member,
         val artistNames: Member?,
         val library: Member,
         val trackFlow: Member,
         val mediaId: Member,
         val playerState: Member,
+        val lyricsActionFactory: Member? = null,
+        val lyricsActionEnabled: Member? = null,
     )
     data class Chrome(val member: Member, val caller: String)
     data class WindowPlayerMount(val scaffold: Member, val caller: Member)
@@ -81,6 +83,8 @@ data class NativePlayerTarget(
                     putMember(out, "moreMenu.trackFlow", m.trackFlow)
                     putMember(out, "moreMenu.mediaId", m.mediaId)
                     putMember(out, "moreMenu.playerState", m.playerState)
+                    m.lyricsActionFactory?.let { putMember(out, "moreMenu.lyricsActionFactory", it) }
+                    m.lyricsActionEnabled?.let { putMember(out, "moreMenu.lyricsActionEnabled", it) }
                 }
                 value.pointerSetting?.let { p ->
                     out["pointerSetting.present"] = "1"
@@ -106,14 +110,26 @@ data class NativePlayerTarget(
                 val chrome = List(chromeCount) { i ->
                     Chrome(readMember(input, "chrome.$i.member"), HookPointCache.requireValue(input, "chrome.$i.caller"))
                 }
-                val moreMenu = if (input["moreMenu.present"] == "1") MoreMenu(
-                    readMember(input, "moreMenu.builder"),
-                    if (input.containsKey("moreMenu.artistNames.owner")) readMember(input, "moreMenu.artistNames") else null,
-                    readMember(input, "moreMenu.library"),
-                    readMember(input, "moreMenu.trackFlow"),
-                    readMember(input, "moreMenu.mediaId"),
-                    readMember(input, "moreMenu.playerState"),
-                ) else null
+                val moreMenu = if (input["moreMenu.present"] == "1") {
+                    val builder = readMember(input, "moreMenu.builder")
+                    val lyricsActionFactory =
+                        if (input.containsKey("moreMenu.lyricsActionFactory.owner")) readMember(input, "moreMenu.lyricsActionFactory") else null
+                    val lyricsActionEnabled =
+                        if (input.containsKey("moreMenu.lyricsActionEnabled.owner")) readMember(input, "moreMenu.lyricsActionEnabled") else null
+                    if (builder.descriptor == LYRICS_ACTION_MENU_SIGNATURE) {
+                        require(lyricsActionFactory != null && lyricsActionEnabled != null) { "播放器更多菜单缓存缺少歌词操作绑定" }
+                    }
+                    MoreMenu(
+                        builder,
+                        if (input.containsKey("moreMenu.artistNames.owner")) readMember(input, "moreMenu.artistNames") else null,
+                        readMember(input, "moreMenu.library"),
+                        readMember(input, "moreMenu.trackFlow"),
+                        readMember(input, "moreMenu.mediaId"),
+                        readMember(input, "moreMenu.playerState"),
+                        lyricsActionFactory,
+                        lyricsActionEnabled,
+                    )
+                } else null
                 val pointerSetting = if (input["pointerSetting.present"] == "1") {
                     val count = HookPointCache.requireValue(input, "pointerSetting.callers.count").toInt()
                     require(count in 1..32)
@@ -183,8 +199,14 @@ data class NativePlayerTarget(
         private const val MORE = "com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout ("
         private const val LIBRARY_MENU = "com.xuncorp.voxzen.ui.screen.track.popupmenu.MultipleTrackPopupMenu ("
         private const val TRACK = "Lcom/xuncorp/voxzen/data/entity/Track;"
+        private const val MEDIA = "Lcom/xuncorp/pisces/PiscesMediaItem;"
         private const val NAVIGATOR = "Lcom/xuncorp/voxzen/ui/navigation/Navigator;"
+        private const val LYRICS_CONTENT = "Lcom/xuncorp/voxzen/service/PlaybackLyricsContent;"
         private const val MENU_SCOPE = "Lcom/moriafly/salt/ui/popup/PopupMenuScope;"
+        private const val LEGACY_MENU_SIGNATURE = "($TRACK$MEDIA${NAVIGATOR}Ljava/awt/datatransfer/Clipboard;" +
+            "${LYRICS_CONTENT}Ljava/lang/String;Landroidx/compose/runtime/State;$MENU_SCOPE)Lkotlin/Unit;"
+        private const val LYRICS_ACTION_MENU_SIGNATURE = "($TRACK$MEDIA$NAVIGATOR${LYRICS_CONTENT}Z" +
+            "Landroidx/compose/runtime/State;Lkotlin/jvm/functions/Function1;$MENU_SCOPE)Lkotlin/Unit;"
         private val markers = listOf(PAGE, SHEET_CONTENT, SHEET_LAMBDA, SHEET_SCAFFOLD, THEME, SURFACE, WINDOW, GLASS, COVER, MINI, MORE,
             LIBRARY_MENU, TITLE_BAR, WINDOW_CAPTIONS, FULLSCREEN_CAPTION)
         private val autoHidePointer = Member(
@@ -415,14 +437,12 @@ data class NativePlayerTarget(
 
         private fun moreMenu(jar: JarFile, bodies: List<Body>): MoreMenu? = runCatching {
             val flyout = bodies.marked(MORE)
-            val media = "Lcom/xuncorp/pisces/PiscesMediaItem;"
-            val builderSignature = "($TRACK$media${NAVIGATOR}Ljava/awt/datatransfer/Clipboard;" +
-                "Lcom/xuncorp/voxzen/service/PlaybackLyricsContent;Ljava/lang/String;" +
-                "Landroidx/compose/runtime/State;$MENU_SCOPE)Lkotlin/Unit;"
             // The builder is an ordinary lambda target. Its original call to Salt UI supplies
             // optional arguments, so Workshop cannot replace the window at that call site.
             val builder = bodies.single { body ->
-                body.member.owner == flyout.member.owner && body.member.descriptor == builderSignature &&
+                body.member.owner == flyout.member.owner &&
+                    (body.member.descriptor == LEGACY_MENU_SIGNATURE ||
+                        body.member.descriptor == LYRICS_ACTION_MENU_SIGNATURE) &&
                     body.access and Opcodes.ACC_STATIC != 0 &&
                     body.calls.any { it.target.name == "getDesktopLyrics" }
             }.member
@@ -436,7 +456,24 @@ data class NativePlayerTarget(
             val playerState = flyout.calls.single { it.opcode == Opcodes.INVOKESTATIC &&
                 it.target.owner.startsWith("com/xuncorp/pisces/") &&
                 it.target.descriptor == "()Lkotlinx/coroutines/flow/StateFlow;" }.target
-            MoreMenu(builder, artistNames(jar, bodies), library, trackFlow, mediaId, playerState)
+            val lyricsActionFactory = if (builder.descriptor == LYRICS_ACTION_MENU_SIGNATURE) {
+                flyout.calls.single { it.opcode == Opcodes.INVOKESTATIC &&
+                    it.target.descriptor == "(${LYRICS_CONTENT}${COMPOSER}I)Lkotlin/jvm/functions/Function1;" }.target
+            } else null
+            val lyricsActionEnabled = if (builder.descriptor == LYRICS_ACTION_MENU_SIGNATURE) {
+                flyout.calls.single { it.opcode == Opcodes.INVOKESTATIC &&
+                    it.target.descriptor == "(${LYRICS_CONTENT})Z" }.target
+            } else null
+            MoreMenu(
+                builder,
+                artistNames(jar, bodies),
+                library,
+                trackFlow,
+                mediaId,
+                playerState,
+                lyricsActionFactory,
+                lyricsActionEnabled,
+            )
         }.onFailure { System.getLogger("SPW").log(System.Logger.Level.WARNING, "播放器更多菜单不可用", it) }.getOrNull()
 
         private fun artistNames(jar: JarFile, bodies: List<Body>): Member? = runCatching {
