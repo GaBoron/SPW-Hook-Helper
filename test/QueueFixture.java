@@ -51,7 +51,22 @@ final class QueueFixture {
         @Override public String toString() { return "Item(id=" + a + ", id=" + b + ")"; }
     }
 
+    record Partial(int valid, int ambiguous) {
+        public int alias() { return ambiguous; }
+    }
+
     static void check() throws Exception {
+        var partial = new Partial(3, 5);
+        var valid = Partial.class.getDeclaredField("valid");
+        if (!ModelFields.getter(valid).invoke(partial).equals(3)) throw new AssertionError("Wrong getter");
+        try {
+            ModelFields.getter(Partial.class.getDeclaredField("ambiguous"));
+            throw new AssertionError("Duplicate getter accepted");
+        } catch (ReflectiveOperationException expected) {
+            if (!expected.getMessage().contains("found 2")) throw expected;
+        }
+        if (!ModelFields.getter(valid).invoke(partial).equals(3)) throw new AssertionError("Sibling getter lost");
+
         var labels = new Labels("file", "key");
         if (!ModelFields.getter(Labels.class, "id", String.class).invoke(labels).equals("key")
                 || !ModelFields.getter(Labels.class, "path", String.class).invoke(labels).equals("file"))

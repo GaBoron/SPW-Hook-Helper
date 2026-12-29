@@ -113,22 +113,48 @@ public final class ModelFields {
         return getter(field(type, label, expected));
     }
 
+    private record FieldKey(String name, String descriptor) {}
+
+    // Keep only symbolic candidates. Recheck each requested method against the live host loader.
+    private static final ClassValue<Map<FieldKey, List<String>>> GETTERS = new ClassValue<>() {
+        @Override protected Map<FieldKey, List<String>> computeValue(Class<?> type) {
+            var owner = type.getName().replace('.', '/');
+            var candidates = new HashMap<FieldKey, List<String>>();
+            try {
+                for (var method : HostSymbols.methods(type)) {
+                    int flags = method.flags().flagsMask();
+                    var descriptor = method.methodType().stringValue();
+                    if (!Modifier.isPublic(flags) || Modifier.isStatic(flags)
+                            || !descriptor.startsWith("()") || descriptor.equals("()V") || method.code().isEmpty())
+                        continue;
+                    var code = HostSymbols.code(method);
+                    if (code.size() == 3 && code.getFirst() instanceof LoadInstruction load && load.slot() == 0
+                            && code.get(1) instanceof FieldInstruction read && read.opcode() == Opcode.GETFIELD
+                            && read.owner().asInternalName().equals(owner) && read.type().equalsString(descriptor.substring(2))
+                            && code.getLast() instanceof ReturnInstruction) {
+                        var key = new FieldKey(read.name().stringValue(), read.type().stringValue());
+                        candidates.computeIfAbsent(key, ignored -> new ArrayList<>()).add(method.methodName().stringValue());
+                    }
+                }
+                return candidates;
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }
+    };
+
     public static Method getter(Field field) throws ReflectiveOperationException {
         var type = field.getDeclaringClass();
+        var key = new FieldKey(field.getName(), field.getType().descriptorString());
         try {
-            var method = SpwHooks.unique(HostSymbols.methods(type).toArray(MethodModel[]::new), m -> {
-                if (!m.methodType().equalsString("()" + field.getType().descriptorString()) || m.code().isEmpty()
-                        || !Modifier.isPublic(m.flags().flagsMask()) || Modifier.isStatic(m.flags().flagsMask())) return false;
-                var code = HostSymbols.code(m);
-                return code.size() == 3 && code.getFirst() instanceof LoadInstruction load && load.slot() == 0
-                        && code.get(1) instanceof FieldInstruction read && read.opcode() == Opcode.GETFIELD
-                        && read.owner().asInternalName().equals(type.getName().replace('.', '/'))
-                        && read.name().equalsString(field.getName()) && read.type().equalsString(field.getType().descriptorString())
-                        && code.getLast() instanceof ReturnInstruction;
-            }, field.toString());
-            return HostSymbols.resolve(type.getClassLoader(), method);
-        } catch (IOException error) {
-            throw new ReflectiveOperationException(field.toString(), error);
+            var names = GETTERS.get(type).getOrDefault(key, List.of());
+            if (names.size() != 1)
+                throw new ReflectiveOperationException(field + " expected one match, found " + names.size());
+            var method = Members.method(type.getClassLoader(), type.getName(), names.getFirst(), "()" + key.descriptor());
+            if (Modifier.isStatic(method.getModifiers())) throw new NoSuchMethodException(method.toString());
+            return method;
+        } catch (UncheckedIOException error) {
+            throw new ReflectiveOperationException(field.toString(), error.getCause());
         }
     }
 }
