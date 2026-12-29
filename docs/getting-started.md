@@ -10,7 +10,7 @@ SPW Hook Helper 是一个随插件打包的 JVM 库。它提供宿主内部方�
 
 - 一个能在 SPW 中正常加载的 Kotlin 插件工程，已接入 Workshop API。
 - JDK 25、Gradle 9+。
-- 已发布的 Helper JAR。本文示例使用 0.1.7。
+- 已发布的 Helper JAR。本文示例使用 0.1.8。
 - 根据插件实际用途声明并取得宿主权限；注册 Hook 时需要 CLASS_TRANSFORM。
 
 ::: tip 从已有插件开始
@@ -38,7 +38,7 @@ Helper 的类最终进入插件的 classes 目录；不要作为另一个 SPW �
 在插件的根目录 `gradle.properties` 中锁定所需的 Helper 版本：
 
 ```properties
-spwHookHelperVersion=0.1.7
+spwHookHelperVersion=0.1.8
 ```
 
 ## 2. 配置 Gradle
