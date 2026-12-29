@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath } from 'node:url'
-import { sections } from './pages.mjs'
+import { sections, rewrites } from './pages.mjs'
+import { writeRouteRedirects } from './redirects.mjs'
 import { machineDocsDevPlugin, writeMachineDocs } from './llms.mjs'
 
 const repo = 'https://github.com/GaBoron/SPW-Hook-Helper'
@@ -14,7 +15,7 @@ export default withMermaid(defineConfig({
   base,
   srcDir: '..',
   srcExclude: ['README.md', 'docs/.vitepress/**', 'docs/.site-content/**', 'src/**', 'test/**'],
-  rewrites: { 'docs/index.md': 'index.md' },
+  rewrites,
   vite: {
     publicDir: fileURLToPath(new URL('../public', import.meta.url)),
     plugins: [machineDocsDevPlugin()],
@@ -25,7 +26,10 @@ export default withMermaid(defineConfig({
       ],
     },
   },
-  async buildEnd(config) { await writeMachineDocs(config.outDir) },
+  async buildEnd(config) {
+    await writeMachineDocs(config.outDir)
+    await writeRouteRedirects(config.outDir, base, rewrites)
+  },
   cleanUrls: true,
   lastUpdated: false,
   head: [
@@ -35,7 +39,7 @@ export default withMermaid(defineConfig({
   markdown: { lineNumbers: true },
   themeConfig: {
     nav: [
-      { text: '指南', link: '/docs/getting-started' },
+      { text: '指南', link: '/getting-started' },
       { text: 'API 参考', link: '/HOOKS' },
       { text: '发行版本', link: repo + '/releases' },
     ],

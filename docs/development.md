@@ -37,7 +37,7 @@ gradle jar --no-daemon
 
 GitHub Actions 在提交或适用的 PR 上编译、运行 `verifyPoints` 并生成预览 JAR。构建检查 Helper 类文件、Kotlin 模块、许可和署名；预览构件以提交号命名，下载入口在 [Actions](https://github.com/GaBoron/SPW-Hook-Helper/actions) 构建摘要中，保留 14 天。
 
-正式接入选择已发布的版本 JAR。许可与再分发要求见[第三方声明](../THIRD_PARTY_NOTICES.md)。
+正式接入选择已发布的版本 JAR。许可与再分发要求见[第三方声明](/THIRD_PARTY_NOTICES)。
 
 ## 文档站
 

@@ -30,7 +30,7 @@ async function documents() {
   for (const section of sections) {
     overview.push('## ' + section.text, '')
     for (const item of section.items) {
-      const source = item.link.slice(1) + '.md'
+      const source = item.source
       overview.push('- [' + item.text + '](' + raw + '/' + source + ')')
       const markdown = await readFile(path.join(repo, source), 'utf8')
       // Resolve relative links for readers of the combined text file.
