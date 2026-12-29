@@ -163,6 +163,13 @@ object PlayerLyrics {
         return (mainText.invoke(line) as String).trim().takeIf { it.isNotEmpty() }
     }
 
+    private val structure by lazy { LyricStructure(lineType) }
+
+    fun structuredLines(id: String, result: Any?): List<StructuredLyricLine> {
+        val loaded = documentFor(id, result) ?: return emptyList()
+        return (lines.invoke(loaded) as List<*>).map { structure.read(checkNotNull(it)) }
+    }
+
     fun timedLines(id: String, result: Any?): List<TimedLyricLine> {
         val loaded = documentFor(id, result) ?: return emptyList()
         val items = lines.invoke(loaded) as List<*>

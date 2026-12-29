@@ -84,13 +84,17 @@ public final class ModelFields {
             var assignments = new TreeMap<Integer, Field>();
             var ops = HostSymbols.code(body);
             var writes = new HashSet<String>();
-            for (int i = 2; i < ops.size(); i++) {
+            for (int i = 0; i < ops.size(); i++) {
+                // Optimizers reuse parameter slots for derived properties after the initial assignments.
+                if (ops.get(i) instanceof StoreInstruction store) slots.remove(store.slot());
+                if (i < 2) continue;
                 if (!(ops.get(i) instanceof FieldInstruction f) || f.opcode() != Opcode.PUTFIELD
                         || !f.owner().asInternalName().equals(owner)
                         || descriptor != null && !f.type().equalsString(descriptor)) continue;
                 if (!writes.add(f.name().stringValue())) throw new IOException("Repeated constructor write");
                 if (!(ops.get(i - 2) instanceof LoadInstruction self) || self.slot() != 0
                         || !(ops.get(i - 1) instanceof LoadInstruction arg)) continue;
+                if (!slots.containsKey(arg.slot())) continue;
                 if (!f.type().stringValue().equals(slots.get(arg.slot()))) throw new IOException("Invalid field slot");
                 var field = Members.field(type.getClassLoader(), owner, f.name().stringValue(), f.type().stringValue());
                 if (assignments.containsValue(field) || assignments.put(arg.slot(), field) != null)

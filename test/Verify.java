@@ -7,6 +7,7 @@ public class Verify {
     public static void main(String[] args) throws Exception {
         if (!VERSION.equals(args[0])) throw new AssertionError("version mismatch");
         QueueFixture.check();
+        LyricFixtureKt.checkLyricStructure();
         var probe = io.github.gaboron.spwhooks.lyrics.ObjectGraphProbe.INSTANCE;
         var candidate = new Object();
         if (probe.find(List.of(candidate, candidate), 0, ignored -> true, ignored -> false) != candidate
@@ -44,6 +45,9 @@ public class Verify {
                 AudioHooks.FILE_STREAM, AudioHooks.FILE_DECODER, AudioHooks.SOURCE,
                 DesktopHooks.NAVIGATION, DesktopHooks.PLAYER_MENU))
             System.out.println(hooks.resolve(point));
+        var monitor = hooks.loader().loadClass("com.xuncorp.voxzen.service.PlaybackMonitor");
+        var line = QueueLayout.element(monitor.getMethod("getLyricsLine").getGenericReturnType());
+        new io.github.gaboron.spwhooks.lyrics.LyricStructure(line);
         var controller = hooks.resolve(PLAYBACK);
         var device = QueueLayout.element(controller.getMethod("getOutputDevices").getGenericReturnType());
         ModelFields.getter(device, "id", String.class);

@@ -71,7 +71,11 @@ fun readCurrentLines(): List<TimedLyricLine> {
 }
 ```
 
-`TimedLyricLine` 包含 `startTime: Long`、`endTime: Long`（毫秒）及 `text: String`。按开始时间排序；没有匹配当前媒体的文档时返回空列表。这个接口提供的是行级数据，不等价于所有逐字、翻译、音译和背景人声结构。
+`TimedLyricLine` 包含 `startTime: Long`、`endTime: Long`（毫秒）及 `text: String`。按开始时间排序；没有匹配当前媒体的文档时返回空列表。需要完整声部时，使用同样的曲目标识和内容调用 `PlayerLyrics.structuredLines(id, result)`。
+
+`StructuredLyricLine` 按文档顺序保留起止毫秒、演唱者标识 `agent`、语言、原始副文本和嵌套的 `secondaryLines`。每行的 `role` 区分主唱、翻译、音译、和声及未知角色。按顺序拼接 `cells` 的文本即可得到正文，每个单元还可携带独立计时的 `syllables`。已获取结构化副行时，避免重复显示合并的 `pureSubText`。
+
+解析依赖宿主提供的 Kotlin 元数据读取库。曲目标识不匹配时返回空列表。若结构校验失败或缺失依赖，调用方应单独降级为公开歌词接口。
 
 `isEmpty(id, result): Boolean?` 的 `null` 表示没有可判定的匹配文档；不要当成已确认无歌词。 `currentText(item, result, line): String?` 在检查当前曲目和内容之后返回当前主文本。
 

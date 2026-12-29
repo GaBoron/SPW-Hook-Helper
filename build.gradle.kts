@@ -7,6 +7,7 @@ group = "io.github.gaboron"
 version = "0.1.6"
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 sourceSets.test { java.setSrcDirs(listOf("test")) }
+kotlin.sourceSets.test { kotlin.setSrcDirs(listOf("test")) }
 
 repositories {
     maven("https://maven-central.storage-download.googleapis.com/maven2/")
@@ -17,6 +18,8 @@ repositories {
 
 dependencies {
     compileOnly(kotlin("stdlib"))
+    compileOnly(kotlin("metadata-jvm", "2.4.10"))
+    testImplementation(kotlin("metadata-jvm", "2.4.10"))
     testImplementation(kotlin("stdlib"))
     compileOnly("org.jetbrains.compose.desktop:desktop:1.13.0-rc01")
     compileOnly("io.github.moriafly:salt-ui:3.1.0-alpha02")
@@ -25,6 +28,7 @@ dependencies {
     compileOnly("com.github.Moriafly.spw-workshop-api:spw-workshop-api:0.1.0-dev25") { isTransitive = false }
 }
 
+configurations.testCompileOnly { extendsFrom(configurations.compileOnly.get()) }
 kotlin.compilerOptions.moduleName.set("spw-hook-helper")
 java.withSourcesJar()
 tasks.withType<Jar>().configureEach {
