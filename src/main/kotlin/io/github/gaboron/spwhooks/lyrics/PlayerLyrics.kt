@@ -35,15 +35,7 @@ object PlayerLyrics {
     }
 
     private val documentFactory: (String, List<Any>) -> Any by lazy {
-        val type = document.returnType
-        val simple = type.declaredConstructors.singleOrNull {
-            it.parameterTypes.toList() == listOf(String::class.java, List::class.java)
-        }
-        if (simple != null) {
-            simple.isAccessible = true
-            return@lazy { text: String, rows: List<Any> -> simple.newInstance(text, rows) }
-        }
-        val defaultCtor = type.declaredConstructors.single { ctor ->
+        val defaultCtor = document.returnType.declaredConstructors.single { ctor ->
             val params = ctor.parameterTypes
             val maskIndex = defaultMaskIndex(params)
             maskIndex != null && maskIndex >= 2 &&
@@ -83,16 +75,13 @@ object PlayerLyrics {
         }
         val cellType = (typedCtor.genericParameterTypes[2] as ParameterizedType)
             .actualTypeArguments.single() as Class<*>
-        val cellCtor = cellType.declaredConstructors.singleOrNull {
-            it.parameterTypes.toList() == listOf(
-                Long::class.javaPrimitiveType,
-                Long::class.javaPrimitiveType,
-                String::class.java,
-            )
-        } ?: cellType.constructors.single()
-        cellCtor.isAccessible = true
+        val cellCtor = cellType.getDeclaredConstructor(
+            Long::class.javaPrimitiveType,
+            Long::class.javaPrimitiveType,
+            String::class.java,
+        ).apply { isAccessible = true }
         val cell = cellCtor.newInstance(10L, 20L, "main-text")
-        val ctor = lineType.constructors.singleOrNull() ?: lineType.declaredConstructors.single { candidate ->
+        val ctor = lineType.declaredConstructors.single { candidate ->
             val params = candidate.parameterTypes
             val maskIndex = defaultMaskIndex(params)
             maskIndex != null && maskIndex >= 4 &&
@@ -100,10 +89,9 @@ object PlayerLyrics {
                 params[1] == Long::class.javaPrimitiveType &&
                 params[2] == List::class.java &&
                 params[3] == String::class.java
-        }
-        ctor.isAccessible = true
+        }.apply { isAccessible = true }
         val params = ctor.parameterTypes
-        val maskIndex = defaultMaskIndex(params)
+        val maskIndex = defaultMaskIndex(params)!!
         val args = params.mapIndexed { index, param ->
             when {
                 index == 0 -> 1L
@@ -112,8 +100,6 @@ object PlayerLyrics {
                 index == 3 -> "translation"
                 index == maskIndex -> defaultMask(maskIndex, provided = 4)
                 param == List::class.java -> emptyList<Any>()
-                param == Boolean::class.javaPrimitiveType -> false
-                param == Int::class.javaPrimitiveType -> 0xFFFF0
                 else -> defaultPrimitive(param)
             }
         }

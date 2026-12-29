@@ -83,9 +83,9 @@ public class Verify {
         var reload = new io.github.gaboron.spwhooks.lyrics.LyricsReloadTarget(
                 hooks.loader().loadClass("com.xuncorp.voxzen.service.PlaybackLyricsLoader"));
         System.out.println("Lyrics reload " + reload.getReload());
-        var submenu = io.github.gaboron.spwhooks.compose.LyricsSubmenu.Companion.resolve(
+        var submenu = io.github.gaboron.spwhooks.compose.PlayerPopupsKt.lyricsSubmenu(
                 hooks.loader().loadClass("com.xuncorp.spw.workshop.api.WorkshopApi"));
-        System.out.println("Lyrics submenu " + submenu.getMethod() + " scope=" + submenu.getScopeIndex() + " copy=" + submenu.getCopyEnabledIndex());
+        System.out.println("Lyrics submenu " + submenu);
         var balance = new io.github.gaboron.spwhooks.audio.ReplayGainBindings(hooks.loader());
         System.out.println(balance.getApplied() + " -> " + balance.getGain());
         for (var event : HostEvent.values()) event.resolve(hooks.loader());

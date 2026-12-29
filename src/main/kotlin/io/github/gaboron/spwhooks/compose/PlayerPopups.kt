@@ -48,47 +48,23 @@ open class ProgressTargets {
     }
 }
 
-data class LyricsSubmenu(
-    val method: Method,
-    val scopeIndex: Int,
-    val copyEnabledIndex: Int,
-) {
-    companion object {
-        private const val NAVIGATOR = "com.xuncorp.voxzen.ui.navigation.Navigator"
-        private const val MENU_SCOPE = "com.moriafly.salt.ui.popup.PopupMenuScope"
-
-        fun resolve(host: Class<*> = WorkshopApi::class.java): LyricsSubmenu =
-            with(DesktopUi(host, "player.popup")) {
-                val menu = marked("PlayerMoreMenuFlyout")
-                val methods = menu.target().declaringClass.declaredMethods
-                val matches = methods.mapNotNull { candidate ->
-                    if (candidate.returnType != Unit::class.java) return@mapNotNull null
-                    val params = candidate.parameterTypes
-                    when {
-                        params.size == 3 &&
-                            params[0] == Function0::class.java &&
-                            params[1] == Boolean::class.java &&
-                            params[2].name == MENU_SCOPE ->
-                            LyricsSubmenu(candidate, scopeIndex = 2, copyEnabledIndex = 1)
-                        params.size == 6 &&
-                            params[0] == Boolean::class.java &&
-                            params[1] == Boolean::class.java &&
-                            params[2] == Boolean::class.java &&
-                            params[3].name == NAVIGATOR &&
-                            params[4] == Function1::class.java &&
-                            params[5].name == MENU_SCOPE ->
-                            LyricsSubmenu(candidate, scopeIndex = 5, copyEnabledIndex = 2)
-                        else -> null
-                    }
-                }
-                matches.single()
-            }
+// The native submenu captures the plain, translated and SPL enabled flags plus the action callback.
+// Append to its scope after SPW has added the original items, leaving the rest of the flyout intact.
+fun lyricsSubmenu(host: Class<*> = WorkshopApi::class.java): Method =
+    with(DesktopUi(host, "player.popup")) {
+        val menu = marked("PlayerMoreMenuFlyout")
+        menu.target().declaringClass.declaredMethods.single { candidate ->
+            val params = candidate.parameterTypes
+            candidate.returnType == Unit::class.java &&
+                params.size == 6 &&
+                params[0] == Boolean::class.java &&
+                params[1] == Boolean::class.java &&
+                params[2] == Boolean::class.java &&
+                params[3].name == "com.xuncorp.voxzen.ui.navigation.Navigator" &&
+                params[4] == Function1::class.java &&
+                params[5].name == "com.moriafly.salt.ui.popup.PopupMenuScope"
+        }
     }
-}
-
-// The native submenu captures the SPL action and its enabled flag. Append to its
-// scope after SPW has added the original item, leaving the rest of the flyout intact.
-fun lyricsSubmenu(): Method = LyricsSubmenu.resolve().method
 
 // Observe the host sheet, including when another plugin supplies the page content.
 fun playerSheetSite(): Site = with(DesktopUi(WorkshopApi::class.java)) {
