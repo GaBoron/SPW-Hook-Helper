@@ -13,6 +13,14 @@ public final class ClassEntryReader {
 
     public String readPool(JarFile jar, JarEntry entry) throws IOException {
         read(jar, entry);
+        return pool();
+    }
+
+    public String readMatchingPool(JarFile jar, JarEntry entry, ClassMarkers markers) throws IOException {
+        return readMatches(jar, entry, markers) ? pool() : null;
+    }
+
+    private String pool() {
         return new String(buffer, 0, length, StandardCharsets.ISO_8859_1);
     }
 

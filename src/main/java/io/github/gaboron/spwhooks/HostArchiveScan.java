@@ -1,8 +1,10 @@
 package io.github.gaboron.spwhooks;
 
 import io.github.gaboron.spwhooks.internal.ClassEntryReader;
+import io.github.gaboron.spwhooks.internal.ClassMarkers;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -10,6 +12,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -286,6 +289,7 @@ public final class HostArchiveScan {
                 JarFile jar = jarAccess.open();
                 var entries = jar.entries();
                 var reader = new ClassEntryReader();
+                var candidates = candidateFilter(missed);
                 while (entries.hasMoreElements()) {
                     checkInterrupted();
                     JarEntry entry = entries.nextElement();
@@ -293,7 +297,9 @@ public final class HostArchiveScan {
                     if (!name.endsWith(".class")) continue;
                     scannedEntries++;
 
-                    String pool = reader.readPool(jar, entry);
+                    String pool = candidates == null ? reader.readPool(jar, entry)
+                            : reader.readMatchingPool(jar, entry, candidates);
+                    if (pool == null) continue;
                     byte[] bytes = null;
 
                     for (Pending<?> pending : missed) {
@@ -419,6 +425,20 @@ public final class HostArchiveScan {
                 }
             }
         }
+    }
+
+    private static ClassMarkers candidateFilter(List<Pending<?>> missed) {
+        // add() proves that every marker contains a prefilter. Keep the original Latin-1
+        // search for extensions whose prefilters cannot be represented as ASCII.
+        var patterns = new LinkedHashSet<String>();
+        var ascii = StandardCharsets.US_ASCII.newEncoder();
+        for (var pending : missed) {
+            for (String pattern : pending.key.prefilters) {
+                if (!ascii.canEncode(pattern)) return null;
+                patterns.add(pattern);
+            }
+        }
+        return new ClassMarkers(patterns.toArray(String[]::new));
     }
 
     private static boolean matches(String pool, String[] patterns) {

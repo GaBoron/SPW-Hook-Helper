@@ -38,6 +38,7 @@ final class ArchiveScanFixture {
             checkCorruptAndInvalidArchives(root);
             checkRetainedClassBytes(root);
             checkClassMarkers(root);
+            checkMixedMarkers(root);
             checkLargeArchiveBenchmark(root);
         } finally {
             deleteTree(root);
@@ -322,6 +323,23 @@ final class ArchiveScanFixture {
                     || reader.readMatches(jar, jar.getJarEntry("short.class"), markers)) {
                 throw new AssertionError("Marker search crossed an entry boundary");
             }
+        }
+    }
+
+    private static void checkMixedMarkers(Path root) throws Exception {
+        var path = writeJar(root.resolve("mixed-markers.jar"), Map.of(
+                "Ascii.class", "plain.Marker",
+                "Latin.class", "extension.\u00ff",
+                "Noise.class", "extension.?"));
+        var scan = HostArchiveScan.create(path.toFile());
+        var plain = scan.add(simpleTarget("plain", "plain.Marker"));
+        var latin = scan.add(simpleTarget("latin", "extension.\u00ff"));
+        var unicode = scan.add(simpleTarget("unicode", "extension.\u0100"));
+        var result = scan.execute();
+        if (!"Ascii.class".equals(result.getOrThrow(plain))
+                || !"Latin.class".equals(result.getOrThrow(latin))
+                || result.isSuccess(unicode)) {
+            throw new AssertionError("Mixed markers must preserve Latin-1 substring matching");
         }
     }
 

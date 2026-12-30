@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks;
 
 import io.github.gaboron.spwhooks.internal.ClassEntryReader;
+import io.github.gaboron.spwhooks.internal.ClassMarkers;
 import io.github.gaboron.spwhooks.navigation.HostBytecodeIndex;
 import java.io.*;
 import java.lang.classfile.*;
@@ -38,6 +39,11 @@ public final class HostSymbols {
         Role(String marker) { this.marker = marker; }
     }
 
+    private static final ClassMarkers CANDIDATES = new ClassMarkers(Arrays.stream(Role.values())
+            .map(role -> role.marker)
+            .filter(marker -> marker.equals(Role.UI.marker) || !marker.startsWith(Role.UI.marker))
+            .toArray(String[]::new));
+
     private static final ClassValue<Map<Role, List<String>>> INDEX = new ClassValue<>() {
         @Override protected Map<Role, List<String>> computeValue(Class<?> anchor) {
             var entries = new EnumMap<Role, List<String>>(Role.class);
@@ -50,11 +56,10 @@ public final class HostSymbols {
                     var entry = iterator.nextElement();
                     var path = entry.getName();
                     if (!path.endsWith(".class") || path.startsWith("META-INF/")) continue;
-                    var pool = reader.readPool(jar, entry);
-                    boolean ui = pool.contains(Role.UI.marker);
+                    var pool = reader.readMatchingPool(jar, entry, CANDIDATES);
+                    if (pool == null) continue;
                     entries.forEach((role, paths) -> {
-                        if ((ui || !role.marker.startsWith(Role.UI.marker)) && pool.contains(role.marker))
-                            paths.add(path);
+                        if (pool.contains(role.marker)) paths.add(path);
                     });
                 }
                 return entries;
