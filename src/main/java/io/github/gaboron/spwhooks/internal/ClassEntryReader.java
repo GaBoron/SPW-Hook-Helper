@@ -12,6 +12,16 @@ public final class ClassEntryReader {
     private int length;
 
     public String readPool(JarFile jar, JarEntry entry) throws IOException {
+        read(jar, entry);
+        return new String(buffer, 0, length, StandardCharsets.ISO_8859_1);
+    }
+
+    public boolean readMatches(JarFile jar, JarEntry entry, ClassMarkers markers) throws IOException {
+        read(jar, entry);
+        return markers.matches(buffer, length);
+    }
+
+    private void read(JarFile jar, JarEntry entry) throws IOException {
         length = 0;
         try (var input = jar.getInputStream(entry)) {
             // Read to EOF even if the archive reports an inaccurate uncompressed size.
@@ -27,7 +37,6 @@ public final class ClassEntryReader {
                 }
             }
         }
-        return new String(buffer, 0, length, StandardCharsets.ISO_8859_1);
     }
 
     public byte[] copyBytes() {

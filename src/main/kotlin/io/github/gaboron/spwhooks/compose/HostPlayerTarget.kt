@@ -4,6 +4,7 @@ package io.github.gaboron.spwhooks.compose
 
 import io.github.gaboron.spwhooks.HookPointCache
 import io.github.gaboron.spwhooks.internal.ClassEntryReader
+import io.github.gaboron.spwhooks.internal.ClassMarkers
 import java.io.IOException
 import java.lang.classfile.Attributes
 import java.lang.classfile.ClassFile
@@ -65,6 +66,7 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
         private const val SHEET = "com/xuncorp/voxzen/ui/component/PlayerSheetState"
         private const val LOCAL = "()Landroidx/compose/runtime/ProvidableCompositionLocal;"
         private const val SHEET_LOCAL = "()Landroidx/compose/runtime/ProvidableCompositionLocal<L$SHEET;>;"
+        private val candidates = ClassMarkers(COMPOSER, SHEET_LOCAL)
 
         @JvmStatic
         @JvmOverloads
@@ -93,14 +95,18 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                 Files.walk(archive).use { files ->
                     files.filter { it.toString().endsWith(".class") }.forEach {
                         val bytes = Files.readAllBytes(it)
-                        scan.parse(String(bytes, Charsets.ISO_8859_1)) { bytes }
+                        if (Thread.currentThread().isInterrupted) throw CancellationException()
+                        if (candidates.matches(bytes)) scan.parse(bytes)
                     }
                 }
             } else {
                 JarFile(archive.toFile()).use { jar ->
                     val reader = ClassEntryReader()
                     for (entry in jar.entries()) {
-                        if (entry.name.endsWith(".class")) scan.parse(reader.readPool(jar, entry)) { reader.copyBytes() }
+                        if (!entry.name.endsWith(".class")) continue
+                        val matched = reader.readMatches(jar, entry, candidates)
+                        if (Thread.currentThread().isInterrupted) throw CancellationException()
+                        if (matched) scan.parse(reader.copyBytes())
                     }
                 }
             }
@@ -111,14 +117,15 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
     }
 
     private class Scan {
-        private val classFile = ClassFile.of()
+        private val classFile = ClassFile.of(
+            ClassFile.DebugElementsOption.DROP_DEBUG,
+            ClassFile.LineNumbersOption.DROP_LINE_NUMBERS,
+        )
         private val bodies = mutableListOf<Body>()
         private val sheetLocals = mutableListOf<Member>()
 
-        inline fun parse(pool: String, bytes: () -> ByteArray) {
-            if (Thread.currentThread().isInterrupted) throw CancellationException()
-            if (COMPOSER !in pool && SHEET_LOCAL !in pool) return
-            val type = classFile.parse(bytes())
+        fun parse(bytes: ByteArray) {
+            val type = classFile.parse(bytes)
             val owner = type.thisClass().asInternalName()
             for (method in type.methods()) {
                 val code = method.code().orElse(null) ?: continue
@@ -130,21 +137,22 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                 if (COMPOSER !in descriptor) continue
                 val calls = mutableListOf<Call>()
                 var trace: String? = null
-                for (instruction in code) {
+                // Use CodeModel's streaming visitor instead of materializing its instruction list.
+                code.forEach(java.util.function.Consumer { instruction ->
                     when (instruction) {
                         is InvokeInstruction -> {
                             // Keep every possible surface call (including wrong opcodes) for uniqueness checks.
                             val signature = instruction.type().stringValue()
-                            if (!signature.endsWith(SURFACE_SUFFIX) && signature != LOCAL && signature != "()Z") continue
+                            if (!signature.endsWith(SURFACE_SUFFIX) && signature != LOCAL && signature != "()Z") return@Consumer
                             calls += Call(Member(instruction.owner().asInternalName(),
                                 instruction.name().stringValue(), signature), instruction.opcode())
                         }
                         is ConstantInstruction.LoadConstantInstruction -> {
-                            val text = (instruction.constantEntry() as? StringEntry)?.stringValue() ?: continue
+                            val text = (instruction.constantEntry() as? StringEntry)?.stringValue() ?: return@Consumer
                             val role = when {
                                 text.startsWith(ROOT_TRACE) -> ROOT_TRACE
                                 text.startsWith(CONTENT_TRACE) -> CONTENT_TRACE
-                                else -> continue
+                                else -> return@Consumer
                             }
                             if (trace != null && trace != role) throw IOException("Conflicting surface markers")
                             if (!method.flags().has(AccessFlag.STATIC)) throw IOException("Non-static surface")
@@ -152,7 +160,7 @@ data class HostPlayerTarget(val composition: Member, val caller: String, val she
                         }
                         else -> Unit
                     }
-                }
+                })
                 if (trace != null || calls.isNotEmpty()) {
                     bodies += Body(Member(owner, method.methodName().stringValue(), descriptor), calls, trace)
                 }

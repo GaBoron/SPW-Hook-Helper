@@ -1,5 +1,7 @@
 package io.github.gaboron.spwhooks;
 
+import io.github.gaboron.spwhooks.internal.ClassEntryReader;
+import io.github.gaboron.spwhooks.internal.ClassMarkers;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -35,6 +37,7 @@ final class ArchiveScanFixture {
             checkArchiveReplacementAndSameMetadata(root);
             checkCorruptAndInvalidArchives(root);
             checkRetainedClassBytes(root);
+            checkClassMarkers(root);
             checkLargeArchiveBenchmark(root);
         } finally {
             deleteTree(root);
@@ -292,6 +295,33 @@ final class ArchiveScanFixture {
         var verifyCache = HookPointCache.at(cacheFile);
         if (!"preserved".equals(verifyCache.read(verifyCache.identityOf(corruptJar), "corrupt.point", STRING_CODEC))) {
             throw new AssertionError("archive-level IOException erroneously invalidated cache entry");
+        }
+    }
+
+    private static void checkClassMarkers(Path root) throws IOException {
+        var patterns = List.of("ababaX", "ababY", "babb", "baaaZ");
+        var markers = new ClassMarkers(patterns.toArray(String[]::new));
+        for (int offset = 0; offset < 32; offset++) {
+            for (String pattern : patterns) {
+                for (int length = 0; length <= pattern.length(); length++) {
+                    String pool = "\u00ff".repeat(offset) + "aba" + pattern.substring(0, length);
+                    boolean expected = patterns.stream().anyMatch(pool::contains);
+                    if (markers.matches(pool.getBytes(StandardCharsets.ISO_8859_1)) != expected) {
+                        throw new AssertionError("Marker mismatch at " + offset + " for " + pool);
+                    }
+                }
+            }
+        }
+        // The short entry must not complete its prefix using bytes left over from the large entry.
+        var path = writeJar(root.resolve("markers.jar"), Map.of(
+                "large.class", "baaaZ" + ".".repeat(20_000),
+                "short.class", "baaa"));
+        try (var jar = new JarFile(path.toFile())) {
+            var reader = new ClassEntryReader();
+            if (!reader.readMatches(jar, jar.getJarEntry("large.class"), markers)
+                    || reader.readMatches(jar, jar.getJarEntry("short.class"), markers)) {
+                throw new AssertionError("Marker search crossed an entry boundary");
+            }
         }
     }
 

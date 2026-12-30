@@ -1,6 +1,7 @@
 package io.github.gaboron.spwhooks.navigation;
 
 import io.github.gaboron.spwhooks.internal.ClassEntryReader;
+import io.github.gaboron.spwhooks.internal.ClassMarkers;
 import java.lang.classfile.instruction.ConstantInstruction;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -9,7 +10,6 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.MethodTypeDesc;
 import java.net.JarURLConnection;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -19,6 +19,11 @@ import java.util.jar.JarFile;
 public final class HostBytecodeIndex {
     private static final ClassFile CLASS_FILE = ClassFile.of(
         ClassFile.DebugElementsOption.DROP_DEBUG, ClassFile.LineNumbersOption.DROP_LINE_NUMBERS);
+    // Include host UI/navigation classes relocated into Compose.
+    private static final ClassMarkers CANDIDATES = new ClassMarkers(
+        "androidx/compose/runtime/Composer", "androidx/navigation3/runtime/NavBackStack",
+        "androidx/compose/runtime/MutableState", "androidx/compose/runtime/ProvidableCompositionLocal",
+        "com/xuncorp/pisces/PiscesMediaItem");
 
     public record Method(String owner, String name, String descriptor) {
         public MethodTypeDesc type() { return MethodTypeDesc.ofDescriptor(descriptor); }
@@ -89,7 +94,7 @@ public final class HostBytecodeIndex {
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Host UI discovery cancelled");
                     var path = paths.next();
                     var bytes = Files.readAllBytes(path);
-                    if (isCandidate(new String(bytes, StandardCharsets.ISO_8859_1))) parse(bytes, bodies, types);
+                    if (CANDIDATES.matches(bytes)) parse(bytes, bodies, types);
                 }
             }
         } else try (var jar = new JarFile(source.toFile())) {
@@ -99,18 +104,10 @@ public final class HostBytecodeIndex {
                 var entry = entries.nextElement();
                 if (!entry.getName().endsWith(".class")) continue;
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Host UI discovery cancelled");
-                if (isCandidate(reader.readPool(jar, entry))) parse(reader.copyBytes(), bodies, types);
+                if (reader.readMatches(jar, entry, CANDIDATES)) parse(reader.copyBytes(), bodies, types);
             }
         }
         return new HostBytecodeIndex(bodies, types);
-    }
-
-    private static boolean isCandidate(String pool) {
-        // Restrict indexing to UI/navigation code, including host classes relocated into Compose.
-        return pool.contains("androidx/compose/runtime/Composer") || pool.contains("androidx/navigation3/runtime/NavBackStack")
-            || pool.contains("androidx/compose/runtime/MutableState")
-            || pool.contains("androidx/compose/runtime/ProvidableCompositionLocal")
-            || pool.contains("com/xuncorp/pisces/PiscesMediaItem");
     }
 
     private static void parse(byte[] bytes, List<Body> bodies, List<Type> types) {
