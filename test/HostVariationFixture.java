@@ -5,6 +5,7 @@ import io.github.gaboron.spwhooks.compose.HostPlayerTarget;
 import io.github.gaboron.spwhooks.compose.NativePlayerTarget;
 import io.github.gaboron.spwhooks.lyrics.LyricsReloadTarget;
 import io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget;
+import io.github.gaboron.spwhooks.navigation.DesktopDiscovery;
 import io.github.gaboron.spwhooks.navigation.HostBytecodeIndex;
 import io.github.gaboron.spwhooks.navigation.HostUiDiscovery;
 import org.objectweb.asm.Handle;
@@ -1022,6 +1023,7 @@ final class HostVariationFixture {
     // --- 5. HostUiDiscovery & DesktopHooks ---
 
     private static void checkNavigationAndDesktopHooks(Path root) throws Exception {
+        checkControlCalls(root);
         // HostUiDiscovery on synthetic bytecode index.
         var uiBuilder = new SyntheticHostBuilder().addNoiseClasses("ui/noise", 4);
         addHostUiClasses(uiBuilder, "ui/ObNavPage", "ui/ObNavCaller", "ui/ObNavCtrl", "ui/ObCap", "ui/ObCapCaller", false);
@@ -1069,6 +1071,41 @@ final class HostVariationFixture {
             var hooks = new SpwHooks(loader);
             expectFails(() -> hooks.resolve(DesktopHooks.NAVIGATION), "DesktopHooks duplicate navigation");
             expectFails(() -> hooks.resolve(DesktopHooks.PLAYER_MENU), "DesktopHooks duplicate playerMenu");
+        }
+    }
+
+    private static void checkControlCalls(Path root) throws Exception {
+        String descriptor = "(J" + COMPOSER + "I)V";
+        String marker = "com.xuncorp.voxzen.ui.player.mini.PlatformPlaybackQueueControl (PlatformPlaybackControls.desktop.kt:1)";
+        for (int count : List.of(1, 2)) {
+            var builder = new SyntheticHostBuilder();
+            int flags = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
+            builder.addClass("ui/Control", cw ->
+                SyntheticHostBuilder.emitMethod(cw, flags, "queue", descriptor, null, mv -> {
+                    // Multiple trace strings still identify one method.
+                    for (int i = 0; i < 2; i++) {
+                        mv.visitLdcInsn(marker);
+                        mv.visitInsn(Opcodes.POP);
+                    }
+                    mv.visitInsn(Opcodes.RETURN);
+                }));
+            builder.addClass("ui/Caller", cw ->
+                SyntheticHostBuilder.emitMethod(cw, flags, "render", descriptor, null, mv -> {
+                    for (int i = 0; i < count; i++) {
+                        mv.visitInsn(Opcodes.LCONST_0);
+                        mv.visitInsn(Opcodes.ACONST_NULL);
+                        mv.visitInsn(Opcodes.ICONST_0);
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "ui/Control", "queue", descriptor, false);
+                    }
+                    mv.visitInsn(Opcodes.RETURN);
+                }));
+            var index = HostBytecodeIndex.read(builder.writeJar(root.resolve("control-" + count + ".jar")));
+            if (count == 1) {
+                var site = DesktopDiscovery.discoverQueueControl(index);
+                if (!site.caller().equals("ui/Caller")) throw new AssertionError(site);
+            } else {
+                expectFails(() -> DesktopDiscovery.discoverQueueControl(index), "duplicate control invocation");
+            }
         }
     }
 

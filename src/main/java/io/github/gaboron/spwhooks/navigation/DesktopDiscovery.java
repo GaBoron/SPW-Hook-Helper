@@ -2,6 +2,8 @@ package io.github.gaboron.spwhooks.navigation;
 
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import static io.github.gaboron.spwhooks.navigation.HostBytecodeIndex.*;
 
@@ -28,18 +30,16 @@ public final class DesktopDiscovery {
     }
 
     private static Site playbackControl(HostBytecodeIndex index, String name) {
-        var target = one(index.methods().stream().filter(b -> b.strings().stream().anyMatch(s ->
-            s.startsWith("com.xuncorp.voxzen.ui.player.mini." + name + " (PlatformPlaybackControls.desktop.kt:")))
-            .map(Body::method).toList(), name);
+        var marker = "com.xuncorp.voxzen.ui.player.mini." + name + " (PlatformPlaybackControls.desktop.kt:";
+        var target = marked(index, marker, name).method();
         if (!target.descriptor().equals("(JLandroidx/compose/runtime/Composer;I)V"))
             throw new IllegalStateException("Native playback control signature is unsupported");
         return site(index, target);
     }
 
     public static List<Site> discoverPlayerMenu(HostBytecodeIndex index) {
-        var target = one(index.methods().stream().filter(b -> b.strings().stream().anyMatch(s ->
-            s.startsWith("com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout (")))
-            .map(Body::method).toList(), "player file menu");
+        var target = marked(index, "com.xuncorp.voxzen.ui.player.popup.PlayerMoreMenuFlyout (",
+            "player file menu").method();
         var signature = target.type();
         if (signature.parameterCount() != 3 || !signature.parameterType(1).descriptorString().equals("Landroidx/compose/runtime/Composer;")
             || !signature.parameterType(2).descriptorString().equals("I"))
@@ -51,7 +51,7 @@ public final class DesktopDiscovery {
     }
 
     public static UiTargets discoverUi(HostBytecodeIndex index) {
-        var bodies = index.methods().stream().toList();
+        var bodies = index.methods();
         var content = one(bodies.stream().filter(b -> b.method().descriptor().equals(COMPOSE)
             && b.calls().stream().anyMatch(c -> c.owner().startsWith("androidx/navigation3/ui/")
                 && c.descriptor().contains("Landroidx/compose/runtime/Composer;"))).toList(), "navigation content");
@@ -106,8 +106,17 @@ public final class DesktopDiscovery {
     }
 
     private static Body marked(HostBytecodeIndex index, String marker) {
-        return one(index.methods().stream().filter(body -> body.strings().stream().anyMatch(s -> s.startsWith(marker)))
-            .toList(), marker);
+        return marked(index, marker, marker);
+    }
+
+    private static Body marked(HostBytecodeIndex index, String marker, String role) {
+        return one(index.methods().stream().filter(body -> {
+            var strings = body.strings();
+            for (int i = 0; i < strings.size(); i++) {
+                if (strings.get(i).startsWith(marker)) return true;
+            }
+            return false;
+        }).toList(), role);
     }
 
     // The concrete Pisces state and progress names are obfuscated. The monitor's
@@ -126,15 +135,27 @@ public final class DesktopDiscovery {
         var monitor = Class.forName("com.xuncorp.voxzen.service.PlaybackMonitor", false, loader);
         var state = setter(monitor, "getPlayerState");
         var progress = setter(monitor, "getProgress");
-        var owners = index.methods().stream().filter(b -> Modifier.isStatic(b.flags())
-            && b.method().descriptor().equals("(" + ITEM + ")V"))
-            .map(b -> b.method().owner()).distinct().filter(owner -> hasSetter(index, owner, state)
-                && hasSetter(index, owner, progress) && hasSetter(index, owner, "(Z)V"))
+        // Collect candidates first so setters declared before the item setter are included.
+        var candidates = new LinkedHashMap<String, List<Body>>();
+        for (var body : index.methods()) {
+            if (Modifier.isStatic(body.flags()) && body.method().descriptor().equals("(" + ITEM + ")V")) {
+                candidates.computeIfAbsent(body.method().owner(), ignored -> new ArrayList<>());
+            }
+        }
+        for (var body : index.methods()) {
+            if (!Modifier.isStatic(body.flags())) continue;
+            var methods = candidates.get(body.method().owner());
+            if (methods != null) methods.add(body);
+        }
+        var owners = candidates.entrySet().stream().filter(entry -> hasSetter(entry.getValue(), state)
+                && hasSetter(entry.getValue(), progress) && hasSetter(entry.getValue(), "(Z)V"))
+            .map(entry -> entry.getKey())
             .toList();
         var owner = one(owners, "native playback state store");
+        var methods = candidates.get(owner);
         var setters = List.of("(" + ITEM + ")V", state, progress, "(Z)V", "([B)V")
-            .stream().map(descriptor -> one(index.methods().stream().filter(b -> b.method().owner().equals(owner)
-                && Modifier.isStatic(b.flags()) && b.method().descriptor().equals(descriptor)).toList(), "native setter " + descriptor))
+            .stream().map(descriptor -> one(methods.stream().filter(b -> b.method().descriptor().equals(descriptor))
+                .toList(), "native setter " + descriptor))
             .toList();
         var fields = setters.stream().map(b -> one(b.fields().stream().filter(f -> f.owner().equals(owner)
             && f.descriptor().equals("Lkotlinx/coroutines/flow/MutableStateFlow;")).distinct().toList(), "native flow"))
@@ -142,14 +163,13 @@ public final class DesktopDiscovery {
         return new NativeStateTargets(setters.stream().map(Body::method).toList(), fields);
     }
 
-    private static boolean hasSetter(HostBytecodeIndex index, String owner, String descriptor) {
-        return index.methods().stream().filter(b -> b.method().owner().equals(owner)
-            && Modifier.isStatic(b.flags()) && b.method().descriptor().equals(descriptor)).count() == 1;
+    private static boolean hasSetter(List<Body> methods, String descriptor) {
+        return methods.stream().filter(b -> b.method().descriptor().equals(descriptor)).count() == 1;
     }
 
     private static Site site(HostBytecodeIndex index, Method target) {
         var callers = index.methods().stream().filter(b -> !b.method().owner().equals(target.owner())
-            && b.calls().contains(target) && b.method().descriptor().contains("Landroidx/compose/runtime/Composer;"))
+            && b.method().descriptor().contains("Landroidx/compose/runtime/Composer;") && b.calls().contains(target))
             .map(b -> b.method().owner()).distinct().toList();
         var caller = one(callers, "UI caller");
         var count = index.methods().stream().filter(b -> b.method().owner().equals(caller))

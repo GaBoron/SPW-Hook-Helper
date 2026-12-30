@@ -17,6 +17,9 @@ import java.util.jar.JarFile;
 
 /** Reads host bytes without initializing host classes. No names of host UI methods are assumed. */
 public final class HostBytecodeIndex {
+    private static final ClassFile CLASS_FILE = ClassFile.of(
+        ClassFile.DebugElementsOption.DROP_DEBUG, ClassFile.LineNumbersOption.DROP_LINE_NUMBERS);
+
     public record Method(String owner, String name, String descriptor) {
         public MethodTypeDesc type() { return MethodTypeDesc.ofDescriptor(descriptor); }
     }
@@ -111,23 +114,25 @@ public final class HostBytecodeIndex {
     }
 
     private static void parse(byte[] bytes, List<Body> bodies, List<Type> types) {
-        var model = ClassFile.of().parse(bytes);
+        var model = CLASS_FILE.parse(bytes);
         var owner = model.thisClass().asInternalName();
         var ownFields = model.fields().stream().map(f -> new Field(owner, f.fieldName().stringValue(), f.fieldType().stringValue())).toList();
         types.add(new Type(owner, ownFields));
         for (var method : model.methods()) {
             if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException("Host UI discovery cancelled");
-            if (method.code().isEmpty()) continue;
+            var code = method.code().orElse(null);
+            if (code == null) continue;
             var calls = new ArrayList<Method>();
             var fields = new ArrayList<Field>();
             var strings = new ArrayList<String>();
-            for (var element : method.code().get()) {
+            // Stream instructions directly. CodeModel.iterator() materializes the entire method.
+            code.forEach(element -> {
                 if (element instanceof ConstantInstruction c && c.constantValue() instanceof String text) strings.add(text);
                 if (element instanceof InvokeInstruction call)
                     calls.add(new Method(call.owner().asInternalName(), call.name().stringValue(), call.type().stringValue()));
                 if (element instanceof FieldInstruction field)
                     fields.add(new Field(field.owner().asInternalName(), field.name().stringValue(), field.type().stringValue()));
-            }
+            });
             bodies.add(new Body(new Method(owner, method.methodName().stringValue(), method.methodType().stringValue()),
                 method.flags().flagsMask(), List.copyOf(calls), List.copyOf(fields), List.copyOf(strings)));
         }

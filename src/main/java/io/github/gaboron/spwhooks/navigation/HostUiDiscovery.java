@@ -87,7 +87,7 @@ public final class HostUiDiscovery {
                           List<Method> navigation, Field backStack, List<Field> locals) {}
 
     public static Targets discover(HostBytecodeIndex index) {
-        var bodies = index.methods().stream().toList();
+        var bodies = index.methods();
         var content = unique(bodies.stream().filter(b -> b.method().descriptor().equals(COMPOSE)
             && b.calls().stream().anyMatch(c -> c.owner().startsWith("androidx/navigation3/ui/")
                 && c.descriptor().contains("Landroidx/compose/runtime/Composer;"))).toList(), "navigation content");
@@ -149,7 +149,7 @@ public final class HostUiDiscovery {
     private static Site site(HostBytecodeIndex index, Method target) {
         // A compiler restart callback calls its own owner; that is not a host insertion point.
         var callers = index.methods().stream().filter(b -> !b.method().owner().equals(target.owner())
-            && b.calls().contains(target) && b.method().descriptor().contains("Landroidx/compose/runtime/Composer;"))
+            && b.method().descriptor().contains("Landroidx/compose/runtime/Composer;") && b.calls().contains(target))
             .map(b -> b.method().owner()).distinct().toList();
         var caller = unique(callers, "UI caller");
         long count = index.methods().stream().filter(b -> b.method().owner().equals(caller))

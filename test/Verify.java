@@ -1,5 +1,8 @@
 package io.github.gaboron.spwhooks;
 
+import io.github.gaboron.spwhooks.navigation.DesktopDiscovery;
+import io.github.gaboron.spwhooks.navigation.HostBytecodeIndex;
+import io.github.gaboron.spwhooks.navigation.HostUiDiscovery;
 import java.util.List;
 import static io.github.gaboron.spwhooks.SpwHooks.*;
 
@@ -78,6 +81,13 @@ public class Verify {
                 io.github.gaboron.spwhooks.audio.MixTargets.INSTANCE.archive(hooks.loader()), hooks.loader());
         if (!mix.getId().equals(hooks.resolve(MEDIA_ID))) throw new AssertionError("mix identity");
         var archive = io.github.gaboron.spwhooks.audio.MixTargets.INSTANCE.archive(hooks.loader());
+        var index = HostBytecodeIndex.read(archive.toPath());
+        HostUiDiscovery.discover(index);
+        DesktopDiscovery.discoverUi(index);
+        DesktopDiscovery.discoverState(index, hooks.loader());
+        DesktopDiscovery.discoverModeControl(index);
+        DesktopDiscovery.discoverQueueControl(index);
+        DesktopDiscovery.discoverPlayerMenu(index);
         io.github.gaboron.spwhooks.lyrics.NativeLyricsTarget.Companion.discover(archive, HookPointCache.disabled());
         var nativePlayer = io.github.gaboron.spwhooks.compose.NativePlayerTarget.Companion.discover(archive);
         if (nativePlayer.getMoreMenu() == null) throw new AssertionError("missing moreMenu");
