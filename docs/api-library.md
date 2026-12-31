@@ -8,7 +8,7 @@
 | --- | --- |
 | `QueueLayout` | 原始与随机队列、索引及槽位结构 |
 | `queue.QueueCommands`、<br>`queue.HostQueueSelection`、<br>`queue.PlaybackModes` | 队列命令、选曲与播放模式 |
-| `library.LibraryRefresh`、`library.LibraryIndexTargets` | 曲库刷新、分类索引、列表及网格状态 |
+| `library.LibraryRefresh`、`library.LibraryIndexTargets`、`library.LibrarySearchTargets` | 曲库刷新、分类索引、搜索过滤与列表/网格状态 |
 | `library.TrackRows`、`library.PlaylistRows` | 曲目、回放增益、歌单及成员 |
 
 ## 解析队列布局
@@ -198,3 +198,10 @@ println(targets.artists.stateType.name)
 ```
 
 这个示例只检查结构，不会取得曲库的所有歌曲。调用 groupsGetter 必须提供对应网格状态；stateType 与 content lambda 内捕获对象的实际类型不匹配时，GridTargets.extractStateFromLambda 返回空值。不同页面的分组和滚动状态不能混用。
+
+## 曲库搜索过滤
+
+`LibrarySearchTargets.resolve(hostClass)` 动态定位各曲库搜索页面（歌曲、艺术家、专辑及歌单/专辑/艺术家/流派/文件夹详情页）的过滤点位（`SearchFilterPoint`）。
+
+- 每个 `SearchFilterPoint` 提供 `method`（`invokeSuspend(Object)`）与 `prefilter(instance, shouldPrefilter, matches)`。
+- 在 `method` 执行前调用 `prefilter`：若命中非空结果，会临时替换捕获的条目集合并清空搜索词以复用宿主原生排序与分组逻辑，返回 `Restoration` 供调用结束后还原字段；若无命中，保持原字段不变以保留宿主原生无结果状态。

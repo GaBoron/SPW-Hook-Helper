@@ -101,6 +101,12 @@ public class Verify {
         var submenu = io.github.gaboron.spwhooks.compose.PlayerPopupsKt.lyricsSubmenu(
                 hooks.loader().loadClass("com.xuncorp.spw.workshop.api.WorkshopApi"));
         System.out.println("Lyrics submenu " + submenu);
+        var search = io.github.gaboron.spwhooks.library.LibrarySearchTargets.Companion.resolve(
+                hooks.loader().loadClass("com.xuncorp.spw.workshop.api.WorkshopApi"));
+        if (search.getPoints().size() < 8) {
+            throw new AssertionError("library search targets: " + search.getPoints().size());
+        }
+        System.out.println("Library search points " + search.getPoints().size());
         var balance = new io.github.gaboron.spwhooks.audio.ReplayGainBindings(hooks.loader());
         System.out.println(balance.getApplied() + " -> " + balance.getGain());
         for (var event : HostEvent.values()) event.resolve(hooks.loader());
