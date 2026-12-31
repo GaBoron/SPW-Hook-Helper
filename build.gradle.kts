@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 group = "io.github.gaboron"
-version = "0.1.8"
+version = "0.1.9"
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 sourceSets.test { java.setSrcDirs(listOf("test")) }
 kotlin.sourceSets.test { kotlin.setSrcDirs(listOf("test")) }
