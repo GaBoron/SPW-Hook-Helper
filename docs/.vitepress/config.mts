@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath } from 'node:url'
-import { sections, rewrites } from './pages.mjs'
+import { sidebar, rewrites, legacyRoutes } from './pages.mjs'
 import { writeRouteRedirects } from './redirects.mjs'
 import { machineDocsDevPlugin, writeMachineDocs } from './llms.mjs'
 
@@ -11,10 +11,10 @@ const base = '/SPW-ModKit/'
 export default withMermaid(defineConfig({
   lang: 'zh-CN',
   title: 'SPW ModKit',
-  description: 'SPW 插件开发工具集：宿主点位解析、校验与缓存',
+  description: '面向 Salt Player for Windows 插件开发者的工具集',
   base,
   srcDir: '..',
-  srcExclude: ['README.md', '**/README.md', 'docs/.vitepress/**', 'docs/.site-content/**', '**/build/**', '**/src/**', '**/test/**', '.gradle/**', 'gradle/**'],
+  srcExclude: ['HOOKS.md', 'README.md', '**/README.md', 'docs/.vitepress/**', 'docs/.site-content/**', '**/build/**', '**/src/**', '**/test/**', '.gradle/**', 'gradle/**'],
   rewrites,
   vite: {
     publicDir: fileURLToPath(new URL('../public', import.meta.url)),
@@ -28,7 +28,7 @@ export default withMermaid(defineConfig({
   },
   async buildEnd(config) {
     await writeMachineDocs(config.outDir)
-    await writeRouteRedirects(config.outDir, base, rewrites)
+    await writeRouteRedirects(config.outDir, base, { ...rewrites, ...legacyRoutes })
   },
   cleanUrls: true,
   lastUpdated: false,
@@ -39,11 +39,11 @@ export default withMermaid(defineConfig({
   markdown: { lineNumbers: true },
   themeConfig: {
     nav: [
-      { text: '指南', link: '/getting-started' },
-      { text: 'API 参考', link: '/HOOKS' },
+      { text: 'Hook Helper', link: '/hook-helper/' },
+      { text: '项目开发', link: '/development' },
       { text: '发行版本', link: repo + '/releases' },
     ],
-    sidebar: sections,
+    sidebar,
     outline: { level: [2, 3], label: '本页目录' },
     search: {
       provider: 'local',

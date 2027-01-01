@@ -110,7 +110,7 @@ fun readTitle(mediaItem: Any): String? =
     hooks.resolve(SpwHooks.TITLE).invoke(mediaItem) as? String
 ```
 
-解析失败时应在插件的功能边界处理异常，而不是让整个插件停止工作。点位缓存、进阶调用方式及能力索引见 [接口索引](/HOOKS)。
+解析失败时应在插件的功能边界处理异常，而不是让整个插件停止工作。点位缓存、进阶调用方式及能力索引见 [接口索引](/hook-helper/HOOKS)。
 
 第一次注册 Hook 可以参考[从定位到注册的完整教程](first-hook.md)。
 

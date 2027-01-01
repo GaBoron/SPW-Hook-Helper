@@ -14,7 +14,7 @@ async function documents() {
   const overview = [
     '# SPW ModKit',
     '',
-    '> SPW 插件开发工具集。Hook Helper 模块：面向 Salt Player for Windows 插件开发，集中维护宿主内部接口的定位、校验与缓存。先阅读接入指南和第一次 Hook，再按需求选择专题接口。',
+    '> 面向 Salt Player for Windows 插件开发的工具集。文档按模块组织；选择所需模块的概览与接入指南。',
     '',
     '- [完整纯文本文档](' + live + '/llms-full.txt)',
     '- [在线文档站](' + live + '/)',
