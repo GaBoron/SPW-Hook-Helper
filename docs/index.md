@@ -5,27 +5,35 @@ title: SPW ModKit
 
 <div class="modkit-home">
 <section class="modkit-intro">
-<div class="modkit-intro-copy">
-
-# SPW ModKit
-
-Salt Player for Windows 插件开发工具集
-
-</div>
 
 ![SPW ModKit 标志](/assets/spw-hook-helper-logo.svg)
 
+# SPW ModKit
+
+面向 Salt Player for Windows 的插件开发工具集
+
 </section>
+
+<div class="modkit-modules">
 
 ## 模块
 
-<div class="modkit-modules">
 <section class="modkit-module">
+<div class="modkit-module-heading">
 
 ### [Hook Helper](/hook-helper/)
 
-宿主 Hook 点位定位、签名校验与跨版本适配。
+宿主 Hook 点位定位与跨版本适配库。
 
+</div>
+
+<div class="modkit-module-links">
+
+- [接入指南](/hook-helper/getting-started)
+- [接口索引](/hook-helper/HOOKS)
+- [定位原理](/hook-helper/resolution)
+
+</div>
 </section>
 </div>
 </div>

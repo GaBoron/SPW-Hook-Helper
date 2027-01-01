@@ -94,147 +94,170 @@
   }
 }
 
-/* ModKit's module directory. */
+/* Documentation landing page. */
 .modkit-home {
-  max-width: 920px;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 64px 0 0;
+  padding: 72px 0 24px;
 }
 
 .modkit-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 40px;
-  align-items: center;
-  padding-bottom: 48px;
-}
-
-.modkit-home .modkit-intro h1 {
-  margin: 0;
-  font-size: clamp(36px, 5vw, 56px);
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-}
-
-.modkit-home .modkit-intro-copy > p {
-  margin: 16px 0 0;
-  color: var(--vp-c-text-2);
-  font-size: clamp(16px, 2vw, 21px);
-  line-height: 1.6;
-}
-
-.modkit-home .modkit-intro > p {
-  margin: 0;
+  text-align: center;
+  margin-bottom: 64px;
 }
 
 .modkit-intro img {
-  width: 136px;
-  height: 136px;
+  display: inline-block;
+  width: 92px;
+  height: 92px;
 }
 
-.modkit-home > h2 {
+.modkit-home .modkit-intro h1 {
+  margin: 20px 0 0;
+  font-size: clamp(38px, 6vw, 56px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+
+.modkit-home .modkit-intro > p:first-child {
+  margin: 0;
+}
+
+.modkit-home .modkit-intro > p:last-child {
+  margin: 16px auto 0;
+  color: var(--vp-c-text-2);
+  font-size: 19px;
+  line-height: 1.65;
+}
+
+.modkit-home .modkit-modules > h2 {
   margin: 0 0 16px;
   padding: 0;
   border: 0;
-  font-size: 22px;
-}
-
-.modkit-modules {
-  border-top: 1px solid var(--vp-c-divider);
+  font-size: 20px;
+  line-height: 1.4;
 }
 
 .modkit-module {
-  position: relative;
-  padding: 24px 56px 24px 16px;
-  border-bottom: 1px solid var(--vp-c-divider);
-  transition: background-color 180ms ease;
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 16px;
+  background: var(--vp-c-bg-soft);
 }
 
-.modkit-module:hover,
-.modkit-module:focus-within {
-  background-color: var(--vp-c-bg-soft);
+.modkit-module-heading {
+  padding: 28px 32px 24px;
 }
 
 .modkit-home .modkit-module h3 {
   margin: 0;
-  font-size: 20px;
+  font-size: 24px;
   line-height: 1.4;
 }
 
 .modkit-home .modkit-module h3 a:not(.header-anchor) {
   color: var(--vp-c-text-1);
+  font-weight: 650;
   text-decoration: none;
-  font-weight: 600;
+  transition: color 180ms ease;
 }
 
-.modkit-home .modkit-module h3 a:not(.header-anchor)::before {
-  position: absolute;
-  inset: 0;
-  content: '';
+.modkit-home .modkit-module h3 a:not(.header-anchor):hover {
+  color: var(--vp-c-brand-1);
 }
 
-.modkit-home .modkit-module h3 a:not(.header-anchor)::after {
-  position: absolute;
-  right: 24px;
-  top: calc(50% - 5px);
-  width: 9px;
-  height: 9px;
-  border-top: 2px solid var(--vp-c-text-2);
-  border-right: 2px solid var(--vp-c-text-2);
-  transform: rotate(45deg);
-  transition: transform 180ms ease, border-color 180ms ease;
-  content: '';
-}
-
-.modkit-module:hover h3 a::after,
-.modkit-module:focus-within h3 a::after {
-  transform: translateX(3px) rotate(45deg);
-  border-color: var(--vp-c-brand-1);
-}
-
-.modkit-home .modkit-module h3 a:not(.header-anchor):focus-visible::before {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: -2px;
-}
-
-.modkit-home .modkit-module p {
-  margin: 8px 0 0;
+.modkit-home .modkit-module-heading p {
+  margin: 10px 0 0;
   color: var(--vp-c-text-2);
   line-height: 1.6;
 }
 
-@media (max-width: 640px) {
-  .modkit-home {
-    padding-top: 36px;
-  }
-
-  .modkit-intro {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    padding-bottom: 36px;
-  }
-
-  .modkit-intro > p {
-    grid-row: 1;
-  }
-
-  .modkit-intro img {
-    width: 80px;
-    height: 80px;
-  }
-
-  .modkit-module {
-    padding: 20px 48px 20px 12px;
-  }
+.modkit-home .modkit-module-links ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--vp-c-divider);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .modkit-module,
-  .modkit-home .modkit-module h3 a:not(.header-anchor)::after {
-    transition: none;
-  }
+.modkit-home .modkit-module-links li {
+  margin: 0;
+}
+
+.modkit-module-links li + li {
+  border-left: 1px solid var(--vp-c-divider);
+}
+
+.modkit-home .modkit-module-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 17px 12px;
+  color: var(--vp-c-text-1);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+.modkit-module-links a::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  color: var(--vp-c-text-2);
+}
+
+.modkit-home .modkit-module-links a:hover {
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+}
+
+.modkit-home a:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: -3px;
 }
 
 .modkit-home .header-anchor {
   display: none;
+}
+
+@media (max-width: 640px) {
+  .modkit-home {
+    padding: 40px 0 8px;
+  }
+
+  .modkit-intro {
+    margin-bottom: 44px;
+  }
+
+  .modkit-intro img {
+    width: 76px;
+    height: 76px;
+  }
+
+  .modkit-home .modkit-intro > p:last-child {
+    font-size: 16px;
+  }
+
+  .modkit-module-heading {
+    padding: 24px 20px;
+  }
+
+  .modkit-home .modkit-module-links a {
+    padding: 16px 6px;
+    gap: 6px;
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modkit-home .modkit-module a {
+    transition: none;
+  }
 }
