@@ -6,9 +6,6 @@ hero:
   text: SPW 插件开发工具集
   tagline: 面向 Salt Player for Windows 插件开发者的独立工具模块。
   actions:
-    - theme: brand
-      text: 浏览 Hook Helper
-      link: /hook-helper/
     - theme: alt
       text: GitHub
       link: https://github.com/GaBoron/SPW-ModKit
