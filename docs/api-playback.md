@@ -13,7 +13,7 @@
 | `MediaSession`、<br>`MediaDisplay`、<br>`SessionBindings` | 系统媒体会话、元数据及时间线 |
 | `QueueInsertion`、`TogetherBindings` | 队列插入与一起听会话 |
 
-根包的 `SpwHooks` 还提供播放控制器、服务字段、媒体 ID、路径、标题、歌手及歌词时钟等常用反射点位。命令及事件方法统一见 [HostEvent.java](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/java/io/github/gaboron/spwhooks/HostEvent.java)。
+根包的 `SpwHooks` 还提供播放控制器、服务字段、媒体 ID、路径、标题、歌手及歌词时钟等常用反射点位。命令及事件方法统一见 [HostEvent.java](https://github.com/GaBoron/SPW-ModKit/blob/main/src/main/java/io/github/gaboron/spwhooks/HostEvent.java)。
 
 ## 读取播放进度
 

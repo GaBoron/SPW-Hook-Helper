@@ -2,9 +2,9 @@
 layout: home
 
 hero:
-  name: SPW Hook Helper
+  name: SPW ModKit
   text: 可靠的宿主点位解析
-  tagline: 面向 Salt Player for Windows 的 JVM Hook 辅助库。通过结构化定位、签名校验与缓存，将宿主内部能力接入自己的插件。
+  tagline: 面向 Salt Player for Windows 的插件开发工具集。Hook Helper 模块通过结构化定位、签名校验与缓存，将宿主内部能力接入自己的插件。
   actions:
     - theme: brand
       text: 开始接入
@@ -14,7 +14,7 @@ hero:
       link: /HOOKS
     - theme: alt
       text: GitHub
-      link: https://github.com/GaBoron/SPW-Hook-Helper
+      link: https://github.com/GaBoron/SPW-ModKit
 
 features:
   - title: 播放与媒体状态

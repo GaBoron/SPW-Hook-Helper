@@ -5,13 +5,13 @@ import { sections, rewrites } from './pages.mjs'
 import { writeRouteRedirects } from './redirects.mjs'
 import { machineDocsDevPlugin, writeMachineDocs } from './llms.mjs'
 
-const repo = 'https://github.com/GaBoron/SPW-Hook-Helper'
-const base = '/SPW-Hook-Helper/'
+const repo = 'https://github.com/GaBoron/SPW-ModKit'
+const base = '/SPW-ModKit/'
 
 export default withMermaid(defineConfig({
   lang: 'zh-CN',
-  title: 'SPW Hook Helper',
-  description: 'SPW 宿主点位解析、校验与缓存的开发者文档',
+  title: 'SPW ModKit',
+  description: 'SPW 插件开发工具集：宿主点位解析、校验与缓存',
   base,
   srcDir: '..',
   srcExclude: ['README.md', 'docs/.vitepress/**', 'docs/.site-content/**', 'src/**', 'test/**'],

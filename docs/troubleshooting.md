@@ -80,4 +80,4 @@ NativePlayerTarget 与 HostPlayerTarget 是不同用途的入口，按希望观�
 - 完整异常链和相关日志，说明是否首次启动、是否命中缓存。
 - 最小代码示例（删除私人路径、账号信息和完整曲库数据）。
 
-将可复现的问题提交到 [GitHub Issues](https://github.com/GaBoron/SPW-Hook-Helper/issues)。
+将可复现的问题提交到 [GitHub Issues](https://github.com/GaBoron/SPW-ModKit/issues)。

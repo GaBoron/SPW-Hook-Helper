@@ -2,7 +2,7 @@
 
 ## 接入前需要知道什么
 
-SPW Hook Helper 是一个随插件打包的 JVM 库。它提供宿主内部方法、字段以及 Compose 调用点的可靠定位能力。插件仍通过 SPW 的 Workshop API 注册 Hook、接收回调和管理生命周期。
+SPW ModKit 的 Hook Helper 模块是一个随插件打包的 JVM 库。它提供宿主内部方法、字段以及 Compose 调用点的可靠定位能力。插件仍通过 SPW 的 Workshop API 注册 Hook、接收回调和管理生命周期。
 
 例如，读取播放进度优先考虑 Workshop API；当正式 API 无法提供歌词渲染时钟、内部页面入口或混音生命周期时，才使用 Helper 找到相应宿主成员。
 
@@ -48,7 +48,7 @@ spwHookHelperVersion=0.1.9
 ```kotlin
 exclusiveContent {
     forRepository {
-        ivy("https://github.com/GaBoron/SPW-Hook-Helper/releases/download") {
+        ivy("https://github.com/GaBoron/SPW-ModKit/releases/download") {
             patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
             metadataSources { artifact() }
         }
@@ -157,7 +157,7 @@ if (!isRelease && !localHelper.isNullOrBlank()) {
 在用户级 `~/.gradle/gradle.properties` 写入 `spwHookHelperLocalDir`（绝对路径或插件工程相对路径），也可在构建时传入：
 
 ```powershell
-.\gradlew.bat plugin "-PspwHookHelperLocalDir=C:/projects/SPW-Hook-Helper"
+.\gradlew.bat plugin "-PspwHookHelperLocalDir=C:/projects/SPW-ModKit"
 ```
 
 本地 Helper 工程的版本应与 `spwHookHelperVersion` 一致，以满足包名检查。正式构建可设置 `-Prelease=true`。

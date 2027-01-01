@@ -4,25 +4,25 @@ import path from 'node:path'
 import { sections } from './pages.mjs'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const github = 'https://github.com/GaBoron/SPW-Hook-Helper/blob/main'
-const raw = 'https://raw.githubusercontent.com/GaBoron/SPW-Hook-Helper/main'
-const live = 'https://gaboron.github.io/SPW-Hook-Helper'
+const github = 'https://github.com/GaBoron/SPW-ModKit/blob/main'
+const raw = 'https://raw.githubusercontent.com/GaBoron/SPW-ModKit/main'
+const live = 'https://gaboron.github.io/SPW-ModKit'
 
 // Generate plain-text exports in the same order as the VitePress sidebar.
 // The Markdown pages themselves are rendered directly by VitePress.
 async function documents() {
   const overview = [
-    '# SPW Hook Helper',
+    '# SPW ModKit',
     '',
-    '> JVM Hook 辅助库：面向 Salt Player for Windows 插件开发，集中维护宿主内部接口的定位、校验与缓存。先阅读接入指南和第一次 Hook，再按需求选择专题接口。',
+    '> SPW 插件开发工具集。Hook Helper 模块：面向 Salt Player for Windows 插件开发，集中维护宿主内部接口的定位、校验与缓存。先阅读接入指南和第一次 Hook，再按需求选择专题接口。',
     '',
     '- [完整纯文本文档](' + live + '/llms-full.txt)',
     '- [在线文档站](' + live + '/)',
-    '- [源代码仓库](https://github.com/GaBoron/SPW-Hook-Helper)',
+    '- [源代码仓库](https://github.com/GaBoron/SPW-ModKit)',
     '',
   ]
   const full = [
-    '# SPW Hook Helper 完整开发文档',
+    '# SPW ModKit 完整开发文档',
     '',
     '以下按文档站阅读顺序汇总；文档由仓库中的 VitePress Markdown 原文生成。',
     '',

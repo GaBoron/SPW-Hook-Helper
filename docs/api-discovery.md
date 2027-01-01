@@ -197,4 +197,4 @@ val navigation = targets.navigate().resolve(host.classLoader)
 4. 在合成样本中覆盖改名、成员重排、无关重载、干扰类和重复目标。
 5. 对运行期绑定失败保留局部回退，不在生产代码中追加未经验证的旧版本名字表。
 
-相关源码：[HostSymbols.java](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/java/io/github/gaboron/spwhooks/HostSymbols.java)、[ModelFields.java](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/java/io/github/gaboron/spwhooks/ModelFields.java)、[HostBytecodeIndex.java](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/java/io/github/gaboron/spwhooks/navigation/HostBytecodeIndex.java)。
+相关源码：[HostSymbols.java](https://github.com/GaBoron/SPW-ModKit/blob/main/src/main/java/io/github/gaboron/spwhooks/HostSymbols.java)、[ModelFields.java](https://github.com/GaBoron/SPW-ModKit/blob/main/src/main/java/io/github/gaboron/spwhooks/ModelFields.java)、[HostBytecodeIndex.java](https://github.com/GaBoron/SPW-ModKit/blob/main/src/main/java/io/github/gaboron/spwhooks/navigation/HostBytecodeIndex.java)。

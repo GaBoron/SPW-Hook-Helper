@@ -154,4 +154,4 @@ for (event in listOf(HostEvent.play, HostEvent.openSearch)) {
 
 如果同时监听 PlaybackService 和 PlaybackController，先根据实际调用链判断一个用户操作是否经过两个层级，避免重复记账或重复触发界面更新。Transport 用于按控制器成员组织监听，HostEvent 用于明确的语义事件；两者不必同时使用。
 
-[源码：HostEvent.java](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/java/io/github/gaboron/spwhooks/HostEvent.java) · [Transport.kt](https://github.com/GaBoron/SPW-Hook-Helper/blob/main/src/main/kotlin/io/github/gaboron/spwhooks/playback/Transport.kt)
+[源码：HostEvent.java](https://github.com/GaBoron/SPW-ModKit/blob/main/src/main/java/io/github/gaboron/spwhooks/HostEvent.java) · [Transport.kt](https://github.com/GaBoron/SPW-ModKit/blob/main/src/main/kotlin/io/github/gaboron/spwhooks/playback/Transport.kt)
