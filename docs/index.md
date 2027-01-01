@@ -20,11 +20,18 @@ title: SPW ModKit
 
 <section class="modkit-module">
 <div class="modkit-module-heading">
+<div class="modkit-module-icon">
+
+![](/assets/modules/hook-helper.svg)
+
+</div>
+<div class="modkit-module-summary">
 
 ### [Hook Helper](/hook-helper/)
 
 宿主 Hook 点位定位与跨版本适配库。
 
+</div>
 </div>
 
 <div class="modkit-module-links">

@@ -147,7 +147,32 @@
 }
 
 .modkit-module-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
   padding: 28px 32px 24px;
+}
+
+.modkit-module-icon {
+  flex: 0 0 44px;
+}
+
+.modkit-home .modkit-module-icon p {
+  margin: 0;
+}
+
+.modkit-module-icon img {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+.dark .modkit-module-icon img {
+  filter: invert(1);
+}
+
+.modkit-module-summary {
+  min-width: 0;
 }
 
 .modkit-home .modkit-module h3 {
@@ -246,6 +271,7 @@
   }
 
   .modkit-module-heading {
+    gap: 14px;
     padding: 24px 20px;
   }
 
