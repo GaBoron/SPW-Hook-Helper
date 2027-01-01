@@ -10,8 +10,11 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
 }
 
+version = "0.1.9"
+
 subprojects {
     group = "io.github.gaboron"
+    version = rootProject.version
 
     plugins.withType<JavaPlugin> {
         extensions.configure<JavaPluginExtension> {

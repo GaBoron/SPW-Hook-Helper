@@ -16,13 +16,13 @@ Helper 根据签名、类型关系、元数据和字节码调用关系定位宿�
 
 ## 模块结构
 
-本仓库采用多模块 Gradle 工程组织，各模块独立构建与发布，文档统一维护在 `docs/`：
+本仓库采用多模块 Gradle 工程组织。根工程统一管理版本号，各模块独立构建和打包，通过同一个 GitHub Release 分发各自的构件；文档统一维护在 `docs/`：
 
 | 模块 | 坐标 | 职责 |
 | --- | --- | --- |
 | [`spw-hook-helper`](spw-hook-helper/) | `io.github.gaboron:spw-hook-helper` | JVM Hook 辅助库，提供宿主内部接口的定位、校验与缓存 |
 
-后续新增插件开发工具模块可直接作为独立子工程接入 `settings.gradle.kts` 并共享版本目录 `gradle/libs.versions.toml`。
+后续新增插件开发工具模块可直接作为独立子工程接入 `settings.gradle.kts` 并共享版本目录 `gradle/libs.versions.toml`。各模块使用同一发行版本，依赖方按需获取相应资产，无需引入其他模块。
 
 ## Hook Helper 主要能力
 

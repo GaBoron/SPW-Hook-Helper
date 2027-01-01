@@ -4,8 +4,6 @@ plugins {
     `maven-publish`
 }
 
-version = "0.1.9"
-
 sourceSets.test { java.setSrcDirs(listOf("test")) }
 kotlin.sourceSets.test { kotlin.setSrcDirs(listOf("test")) }
 
