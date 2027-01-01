@@ -36,15 +36,15 @@ jobs:
         run: gradle --no-daemon --console=plain classes
 
       - name: Run existing tests
-        run: gradle --no-daemon --console=plain verifyPoints
+        run: gradle --no-daemon --console=plain :spw-hook-helper:verifyPoints
 
       - name: Package the JAR
-        run: gradle --no-daemon --console=plain jar
+        run: gradle --no-daemon --console=plain :spw-hook-helper:jar
 
       - name: Verify and name preview JAR
         id: package
         run: |
-          $packages = @(Get-ChildItem -LiteralPath build/libs -Filter 'spw-hook-helper-*.jar' -File | Where-Object { $_.Name -notlike '*-sources.jar' })
+          $packages = @(Get-ChildItem -LiteralPath spw-hook-helper/build/libs -Filter 'spw-hook-helper-*.jar' -File | Where-Object { $_.Name -notlike '*-sources.jar' })
           if ($packages.Count -ne 1) {
             throw "Expected one binary Helper JAR, found $($packages.Count)."
           }
@@ -59,7 +59,7 @@ jobs:
           }
           $sha = $env:GITHUB_SHA.Substring(0, 7)
           $name = "spw-hook-helper-$sha.jar"
-          $path = "build/libs/$name"
+          $path = "spw-hook-helper/build/libs/$name"
           Copy-Item -LiteralPath $packages[0].FullName -Destination $path
           "name=$name" >> $env:GITHUB_OUTPUT
           "path=$path" >> $env:GITHUB_OUTPUT

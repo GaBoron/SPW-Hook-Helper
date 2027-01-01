@@ -4,7 +4,7 @@ import re
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 NOTICES = {"io/github/gaboron/spwhooks/" + name: (ROOT / name).read_bytes()
            for name in ("LICENSE", "NOTICE")}
 PUBLIC = ("AMLL into SPW", "Salt Enhancement", "SPW Echo", "SPW island", "SPW Lyrics", "SPW Track Mix")

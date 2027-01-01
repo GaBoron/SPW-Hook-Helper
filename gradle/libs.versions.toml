@@ -1,0 +1,19 @@
+[versions]
+kotlin = "2.4.20"
+kotlin-metadata = "2.4.10"
+compose-desktop = "1.13.0-rc01"
+salt-ui = "3.1.0-alpha02"
+asm = "9.10.1"
+spw-workshop-api = "0.1.0-dev25"
+
+[libraries]
+kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin-metadata" }
+compose-desktop = { module = "org.jetbrains.compose.desktop:desktop", version.ref = "compose-desktop" }
+salt-ui = { module = "io.github.moriafly:salt-ui", version.ref = "salt-ui" }
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+spw-workshop-api = { module = "com.github.Moriafly.spw-workshop-api:spw-workshop-api", version.ref = "spw-workshop-api" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

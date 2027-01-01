@@ -1,6 +1,6 @@
-/build/
+build/
 /.gradle/
 .idea/
 *.iml
-/.kotlin/
+.kotlin/
 __pycache__/

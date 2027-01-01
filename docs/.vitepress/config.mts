@@ -14,7 +14,7 @@ export default withMermaid(defineConfig({
   description: 'SPW 插件开发工具集：宿主点位解析、校验与缓存',
   base,
   srcDir: '..',
-  srcExclude: ['README.md', 'docs/.vitepress/**', 'docs/.site-content/**', 'src/**', 'test/**'],
+  srcExclude: ['README.md', '**/README.md', 'docs/.vitepress/**', 'docs/.site-content/**', '**/build/**', '**/src/**', '**/test/**', '.gradle/**', 'gradle/**'],
   rewrites,
   vite: {
     publicDir: fileURLToPath(new URL('../public', import.meta.url)),
