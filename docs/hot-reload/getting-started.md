@@ -10,16 +10,18 @@
 
 ## 安装 Hot Reload
 
-当前模块可从 ModKit 源码构建。在 ModKit 工程根目录运行：
+从 [GitHub Releases](https://github.com/GaBoron/SPW-ModKit/releases/latest) 下载与所需版本对应的 `spw-hot-reload-<版本>.spmod`。
+
+也可以从对应标签的源码构建。在 ModKit 工程根目录运行：
 
 ~~~powershell
 gradle :spw-hot-reload:plugin --no-daemon
 Get-ChildItem .\spw-hot-reload\build\libs\*.spmod
 ~~~
 
-将生成的 `spw-hot-reload-<版本>.spmod` 通过 SPW 插件管理界面手动导入并启用，按宿主提示授予插件声明的 `class-transform` 权限。无需额外安装 Helper JAR，构建产物已包含 Helper。
+将下载或生成的 `spw-hot-reload-<版本>.spmod` 通过 SPW 插件管理界面手动导入并启用，按宿主提示授予插件声明的 `class-transform` 权限。无需额外安装 Helper JAR，构建产物已包含 Helper。
 
-保留 ModKit 中的 `spw-hot-reload/reload.ps1`，也可以将脚本复制到固定的开发工具目录，供各个工程调用。
+从对应版本的源码获取 `spw-hot-reload/reload.ps1`（例如 [v0.2.0 脚本](https://github.com/GaBoron/SPW-ModKit/blob/v0.2.0/spw-hot-reload/reload.ps1)），可以复制到固定的开发工具目录，供各个工程调用。
 
 ## 安装待调试插件
 

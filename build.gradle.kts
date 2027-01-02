@@ -10,7 +10,7 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
 }
 
-version = "0.1.9"
+version = "0.2.0"
 
 subprojects {
     group = "io.github.gaboron"
