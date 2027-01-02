@@ -40,6 +40,7 @@ export default withMermaid(defineConfig({
   themeConfig: {
     nav: [
       { text: 'Hook Helper', link: '/hook-helper/' },
+      { text: 'Hot Reload', link: '/hot-reload/' },
       { text: '项目开发', link: '/development' },
       { text: '发行版本', link: repo + '/releases' },
     ],

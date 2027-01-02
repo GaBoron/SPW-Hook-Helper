@@ -60,9 +60,9 @@ title: SPW ModKit
 
 <div class="modkit-module-links">
 
-- [首次配置](/hot-reload/#首次配置)
-- [构建并更新](/hot-reload/#构建并更新)
-- [生命周期与恢复](/hot-reload/#生命周期与恢复)
+- [安装与配置](/hot-reload/getting-started)
+- [日常开发](/hot-reload/usage)
+- [故障排查](/hot-reload/troubleshooting)
 
 </div>
 </section>

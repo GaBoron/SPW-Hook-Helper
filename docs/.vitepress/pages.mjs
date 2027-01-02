@@ -1,10 +1,5 @@
 const modules = [
   {
-    text: 'Hot Reload',
-    directory: 'hot-reload',
-    sections: [{ text: '插件开发', items: [{ text: '构建与热更新', file: 'index.md' }] }],
-  },
-  {
     text: 'Hook Helper',
     directory: 'hook-helper',
     sections: [
@@ -40,6 +35,27 @@ const modules = [
         items: [
           { text: '常见问题', file: 'troubleshooting.md' },
           { text: '开发与验证', file: 'development.md' },
+        ],
+      },
+    ],
+  },
+  {
+    text: 'Hot Reload',
+    directory: 'hot-reload',
+    sections: [
+      {
+        text: '开始使用',
+        items: [
+          { text: '概览', file: 'index.md' },
+          { text: '安装与配置', file: 'getting-started.md' },
+          { text: '日常开发', file: 'usage.md' },
+        ],
+      },
+      {
+        text: '原理与维护',
+        items: [
+          { text: '更新原理与边界', file: 'lifecycle.md' },
+          { text: '故障排查', file: 'troubleshooting.md' },
         ],
       },
     ],

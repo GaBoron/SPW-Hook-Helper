@@ -146,6 +146,10 @@
   background: var(--vp-c-bg-soft);
 }
 
+.modkit-module + .modkit-module {
+  margin-top: 16px;
+}
+
 .modkit-module-heading {
   display: flex;
   align-items: center;

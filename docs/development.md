@@ -8,6 +8,7 @@ SPW ModKit 采用多模块 Gradle 工程：
 - `gradle/libs.versions.toml`：集中管理各模块共享的插件与依赖版本。
 - `build.gradle.kts`：统一管理发行版本号，为所有子模块提供公共 `group`、Java 25 工具链、源码包与 GPL-3.0-only POM 元数据约定。
 - `spw-hook-helper/`：Hook Helper 独立模块，继承根工程版本号，独立维护依赖、打包、发布配置与点位验证任务。
+- `spw-hot-reload/`：本地插件热更新模块，独立生成 `.spmod`，包含构建请求脚本。
 - `docs/`：面向所有模块的统一文档站。
 
 后续扩展新的插件开发工具模块时，在仓库根目录新增独立子模块目录并在 `settings.gradle.kts` 中 `include` 即可；各模块继承根工程的 `version`，独立维护构件名称、打包及所需发布配置；模块文档按目录组织在 `docs/` 下，并在 `docs/.vitepress/pages.mjs` 中登记。
@@ -30,6 +31,15 @@ gradle build --no-daemon
 ## 验证与排查
 
 - [Hook Helper 开发与验证](hook-helper/development.md)
+- [Hot Reload 使用验证](hot-reload/usage.md#验证同版本更新)
+
+Hot Reload 的构件和独立验证任务：
+
+~~~powershell
+gradle :spw-hot-reload:plugin :spw-hot-reload:verifyReload --no-daemon
+~~~
+
+`verifyReload` 检查插件包、同版本更新、候选摘要变化、权限声明变更的拒绝及启动失败时的恢复；使用模拟宿主，不能代替实际 SPW 中的热更新验证。
 
 ## 许可证
 
