@@ -32,23 +32,18 @@ jobs:
         with:
           gradle-version: '9.8.0'
 
-      - name: Build classes
-        run: gradle --no-daemon --console=plain classes
+      - name: Build modules and run existing verification
+        run: gradle --no-daemon --console=plain :spw-hook-helper:verifyPoints :spw-hook-helper:jar :spw-hot-reload:verifyReload :spw-hot-reload:plugin
 
-      - name: Run existing tests
-        run: gradle --no-daemon --console=plain :spw-hook-helper:verifyPoints :spw-hot-reload:verifyReload
-
-      - name: Package the JAR
-        run: gradle --no-daemon --console=plain :spw-hook-helper:jar
-
-      - name: Verify and name preview JAR
+      - name: Name preview packages
         id: package
         run: |
-          $packages = @(Get-ChildItem -LiteralPath spw-hook-helper/build/libs -Filter 'spw-hook-helper-*.jar' -File | Where-Object { $_.Name -notlike '*-sources.jar' })
-          if ($packages.Count -ne 1) {
-            throw "Expected one binary Helper JAR, found $($packages.Count)."
+          $helper = @(Get-ChildItem -LiteralPath spw-hook-helper/build/libs -Filter 'spw-hook-helper-*.jar' -File | Where-Object { $_.Name -notlike '*-sources.jar' })
+          $reload = @(Get-ChildItem -LiteralPath spw-hot-reload/build/libs -Filter 'spw-hot-reload-*.spmod' -File)
+          if ($helper.Count -ne 1 -or $reload.Count -ne 1) {
+            throw "Expected one binary Helper JAR and one Hot Reload SPMOD; found $($helper.Count) and $($reload.Count)."
           }
-          $entries = @(& jar tf $packages[0].FullName)
+          $entries = @(& jar tf $helper[0].FullName)
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to inspect Helper JAR."
           }
@@ -58,28 +53,45 @@ jobs:
             }
           }
           $sha = $env:GITHUB_SHA.Substring(0, 7)
-          $name = "spw-hook-helper-$sha.jar"
-          $path = "spw-hook-helper/build/libs/$name"
-          Copy-Item -LiteralPath $packages[0].FullName -Destination $path
-          "name=$name" >> $env:GITHUB_OUTPUT
-          "path=$path" >> $env:GITHUB_OUTPUT
+          $helperName = "spw-hook-helper-$sha.jar"
+          $reloadName = "spw-hot-reload-$sha.spmod"
+          $helperPath = "spw-hook-helper/build/libs/$helperName"
+          $reloadPath = "spw-hot-reload/build/libs/$reloadName"
+          Copy-Item -LiteralPath $helper[0].FullName -Destination $helperPath
+          Copy-Item -LiteralPath $reload[0].FullName -Destination $reloadPath
+          "helper_name=$helperName" >> $env:GITHUB_OUTPUT
+          "helper_path=$helperPath" >> $env:GITHUB_OUTPUT
+          "reload_name=$reloadName" >> $env:GITHUB_OUTPUT
+          "reload_path=$reloadPath" >> $env:GITHUB_OUTPUT
 
-      - name: Upload preview JAR
-        id: upload
+      - name: Upload Hook Helper preview
+        id: upload-helper
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ steps.package.outputs.path }}
+          path: ${{ steps.package.outputs.helper_path }}
           archive: false
           if-no-files-found: error
           retention-days: 14
 
-      - name: Add download link to run summary
+      - name: Upload Hot Reload preview
+        id: upload-reload
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.reload_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Add download links to run summary
         env:
-          ARTIFACT_NAME: ${{ steps.package.outputs.name }}
-          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          HELPER_NAME: ${{ steps.package.outputs.helper_name }}
+          HELPER_URL: ${{ steps.upload-helper.outputs.artifact-url }}
+          RELOAD_NAME: ${{ steps.package.outputs.reload_name }}
+          RELOAD_URL: ${{ steps.upload-reload.outputs.artifact-url }}
         run: |
-          "### SPW Hook Helper preview" >> $env:GITHUB_STEP_SUMMARY
+          "### SPW ModKit preview" >> $env:GITHUB_STEP_SUMMARY
           "" >> $env:GITHUB_STEP_SUMMARY
-          "[$env:ARTIFACT_NAME]($env:ARTIFACT_URL)" >> $env:GITHUB_STEP_SUMMARY
+          "- [$env:HELPER_NAME]($env:HELPER_URL)" >> $env:GITHUB_STEP_SUMMARY
+          "- [$env:RELOAD_NAME]($env:RELOAD_URL)" >> $env:GITHUB_STEP_SUMMARY
           "" >> $env:GITHUB_STEP_SUMMARY
-          "Commit: $env:GITHUB_SHA. Download expires after 14 days." >> $env:GITHUB_STEP_SUMMARY
+          "Commit: $env:GITHUB_SHA. Downloads expire after 14 days." >> $env:GITHUB_STEP_SUMMARY
