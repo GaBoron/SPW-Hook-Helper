@@ -8,13 +8,13 @@ Hot Reload 是运行在 SPW 内部的开发插件，配合 PowerShell 构建脚�
 | --- | --- |
 | `spw-hot-reload-<版本>.spmod` | 安装在开发机的 SPW 中，接收构建请求、调用宿主更新流程并检查运行状态 |
 | [reload.ps1](https://github.com/GaBoron/SPW-ModKit/blob/main/spw-hot-reload/reload.ps1) | 在待调试插件的工程中执行构建，将本次产物提交给 Hot Reload |
-| `%USERPROFILE%\.spw-modkit\projects.txt` | 将插件 ID 与本地构建产物关联，支持多个插件 |
+| `%USERPROFILE%\.spw-modkit\projects.txt` | 登记插件 ID 和构建输出目录，支持多个插件 |
 
 待调试插件无需引入 Hot Reload 依赖，也不需要将开发脚本或 Hot Reload 打进正式发布包。Hot Reload 内部使用 Hook Helper 寻找宿主生命周期入口。
 
 ## 首次配置
 
-[安装与配置](getting-started.md)：安装开发插件、获取目标插件 ID、确定构建产物路径并登记工程。
+[安装与配置](getting-started.md)介绍开发插件安装、目标插件 ID 和构建目录登记方法。
 
 ## 构建并更新
 

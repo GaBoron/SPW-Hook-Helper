@@ -21,7 +21,7 @@ Get-ChildItem .\spw-hot-reload\build\libs\*.spmod
 
 将下载或生成的 `spw-hot-reload-<版本>.spmod` 通过 SPW 插件管理界面手动导入并启用，按宿主提示授予插件声明的 `class-transform` 权限。无需额外安装 Helper JAR，构建产物已包含 Helper。
 
-从对应版本的源码获取 `spw-hot-reload/reload.ps1`（例如 [v0.2.0 脚本](https://github.com/GaBoron/SPW-ModKit/blob/v0.2.0/spw-hot-reload/reload.ps1)），可以复制到固定的开发工具目录，供各个工程调用。
+请将 [reload.ps1](https://github.com/GaBoron/SPW-ModKit/blob/main/spw-hot-reload/reload.ps1) 和开发插件配套更新。目录配置使用新的请求格式。若使用早期的固定文件名配置，请从同一份源码构建并手动导入新版 Hot Reload，更新脚本，再将每行末尾的包文件名去掉，保留构建目录。目标插件无需修改。
 
 ## 安装待调试插件
 
@@ -31,7 +31,7 @@ Get-ChildItem .\spw-hot-reload\build\libs\*.spmod
 2. 将生成的 `.spmod` 导入 SPW，完成授权并启用。首次安装由宿主完成，Hot Reload 不负责安装尚未运行的插件。
 3. 确认该插件已启动，且其安装目录旁边的原始 `.spmod` 包仍然存在。
 
-## 获取 ID 和产物路径
+## 获取 ID 和构建目录
 
 插件 ID 不是插件显示名称或工程名称。用压缩包查看工具打开 `.spmod`，在 `classes/META-INF/MANIFEST.MF` 中找到 `Plugin-Id`，例如：
 
@@ -59,16 +59,16 @@ New-Item -ItemType Directory -Path $root -Force | Out-Null
 notepad (Join-Path $root 'projects.txt')
 ~~~
 
-保存为 UTF-8 无 BOM，每行写入一个插件 ID 和对应绝对路径，以等号分隔。例如：
+保存为 UTF-8 无 BOM，每行写入一个插件 ID 和构建输出目录的绝对路径，以等号分隔。
 
 ~~~text
-demo-player=D:\Projects\Demo Player\build\libs\demo-player-1.0.0.spmod
-demo-lyrics=D:\Projects\Demo Lyrics\desktop\build\libs\demo-lyrics-2.0.0.spmod
+demo-player=D:\Projects\Demo Player\build\libs
+demo-lyrics=D:\Projects\Demo Lyrics\desktop\build\libs
 ~~~
 
 - ID 必须与 Manifest 中的 `Plugin-Id` 完全相同，不可重复。
-- 路径必须指向实际文件，以小写 `.spmod` 结尾。路径含空格也不加引号，不使用通配符或环境变量。
+- 填写直接生成 `.spmod` 的目录。首次构建前目录可以不存在。路径含空格也不加引号，不使用通配符或环境变量。
 - 不要登记 Hot Reload 本身。
-- 版本升级或构建文件名称变化后，同步修改该行。
+- 同一目录可登记多个不同的 ID。只要目录和 ID 不变，升版或改包名都无需修改配置。
 
 完成后进入[日常开发](usage.md)，用一次真实构建确认更新流程。

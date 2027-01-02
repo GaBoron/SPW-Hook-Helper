@@ -2,6 +2,7 @@ package io.github.gaboron.reload;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -45,16 +46,22 @@ record Inbox(Path root) {
         if (Files.getLastModifiedTime(request).toInstant().isBefore(Instant.now().minusSeconds(30)))
             throw new IOException("Expired build request");
         var lines = Files.readAllLines(request);
-        if (lines.size() != 2 || !lines.getFirst().matches("[a-zA-Z0-9_.-]+"))
+        if (lines.size() != 3 || !lines.getFirst().matches("[a-zA-Z0-9_.-]+"))
             throw new IOException("Invalid request");
         String id = lines.getFirst();
         String prefix = id + "=";
         List<String> paths = Files.readAllLines(root.resolve("projects.txt")).stream()
                 .filter(line -> line.startsWith(prefix)).toList();
         if (paths.size() != 1) throw new IOException("Expected one configured path for " + id);
-        Path source = Path.of(paths.getFirst().substring(prefix.length()));
-        if (!source.isAbsolute() || !source.toString().endsWith(".spmod"))
-            throw new IOException("Expected absolute .spmod path");
+        Path directory = Path.of(paths.getFirst().substring(prefix.length()));
+        if (!directory.isAbsolute() || !Files.isDirectory(directory))
+            throw new IOException("Expected an absolute build directory for " + id);
+        String name = lines.get(1);
+        if (!name.endsWith(".spmod") || name.contains("/") || name.contains("\\") || name.contains(":"))
+            throw new IOException("Invalid package filename");
+        Path source = directory.resolve(name);
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Expected a regular package file: " + source);
         // A crash or unconfirmed rollback reserves this plugin's only recovery slot.
         Path work = root.resolve("reload-" + id);
         try {
@@ -64,7 +71,9 @@ record Inbox(Path root) {
         }
         Path candidate = Files.createDirectory(work.resolve("new")).resolve(source.getFileName());
         try {
-            Files.copy(source, candidate);
+            try (var input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
+                Files.copy(input, candidate);
+            }
             var digest = MessageDigest.getInstance("SHA-256");
             try (var input = new java.security.DigestInputStream(Files.newInputStream(candidate), digest)) {
                 input.transferTo(java.io.OutputStream.nullOutputStream());

@@ -19,10 +19,11 @@ public final class VerifyReload implements Replacement.Host {
 
     private VerifyReload(Path root) throws Exception {
         this.root = root;
-        artifact = Files.createDirectory(root.resolve("output")).resolve("demo.spmod");
+        artifact = Files.createDirectory(root.resolve("output")).resolve("demo-2.0.spmod");
         running = new Replacement.Instance(new Object(), root.resolve("demo"), "1", true);
         pack(running.archive(), "old", "");
-        Files.writeString(root.resolve("projects.txt"), "demo=" + artifact + "\nother=" + root.resolve("other.spmod"));
+        Files.writeString(root.resolve("projects.txt"), "demo=" + artifact.getParent() + "\nother=" + root);
+        pack(artifact.resolveSibling("demo-1.0.spmod"), "old", "");
     }
 
     private static void pack(Path path, String marker, String permissions) throws IOException {
@@ -57,9 +58,13 @@ public final class VerifyReload implements Replacement.Host {
     }
 
     private void submit(String expected, boolean stale) throws Exception {
+        submit(artifact.getFileName().toString(), expected, stale);
+    }
+
+    private void submit(String filename, String expected, boolean stale) throws Exception {
         String token = UUID.randomUUID().toString().replace("-", "");
         var digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(artifact));
-        Files.writeString(root.resolve(token + ".request"), "demo\n" + HexFormat.of().formatHex(digest));
+        Files.writeString(root.resolve(token + ".request"), "demo\n" + filename + "\n" + HexFormat.of().formatHex(digest));
         if (stale) pack(artifact, "changed", "");
         new Inbox(root).poll((id, candidate, work) -> Replacement.apply(this, id, candidate, work));
         String result = Files.readString(root.resolve(token + ".result"));
@@ -68,6 +73,11 @@ public final class VerifyReload implements Replacement.Host {
 
     private void check() throws Exception {
         pack(artifact, "new", "");
+        for (String unsafe : new String[]{"../demo.spmod", "..\\demo.spmod", "C:demo.spmod",
+                artifact.toString(), "demo.jar"}) {
+            submit(unsafe, "Invalid package filename", false);
+        }
+        submit("missing.spmod", "Expected a regular package", false);
         submit("changed after submission", true);
         pack(artifact, "new", "library-read");
         submit("permissions", false);

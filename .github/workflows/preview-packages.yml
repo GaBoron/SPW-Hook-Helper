@@ -35,6 +35,9 @@ jobs:
       - name: Build modules and run existing verification
         run: gradle --no-daemon --console=plain :spw-hook-helper:verifyPoints :spw-hook-helper:jar :spw-hot-reload:verifyReload :spw-hot-reload:plugin
 
+      - name: Verify Hot Reload package selection
+        run: ./spw-hot-reload/test/VerifySelection.ps1
+
       - name: Name preview packages
         id: package
         run: |

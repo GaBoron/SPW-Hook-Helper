@@ -7,9 +7,11 @@
 | 错误片段 | 排查方法 |
 | --- | --- |
 | Expected one target for … / Expected one configured path | 检查 projects.txt、ID 拼写和重复行；禁止登记 Hot Reload 自身 |
-| Expected an absolute .spmod path | 使用实际构建输出的绝对路径，以 .spmod 结尾，不加引号 |
+| Expected an absolute build directory | 填写打包目录的绝对路径，去掉文件名和引号 |
+| Invalid request | 确认开发插件和脚本来自同一版本，旧版接收端需要手动更新一次 |
 | Gradle failed | 修复构建错误再执行脚本；本次未提交更新 |
-| Build did not refresh … | 检查 -Task 是否真正打包到登记路径、产物是否改名 |
+| Expected one new or refreshed .spmod … found 0 | 检查 -Task 是否生成了新包或刷新了旧包，确认登记目录和 Manifest 中的 Plugin-Id 完全匹配 |
+| Expected one new or refreshed .spmod … found 2 或更多 | 根据列出的候选文件调整打包任务或输出目录，让本次构建只输出一个同 ID 包。未变化的历史包可以保留 |
 | Expired build request | 确认 Hot Reload 已启动，检查是否有前一个事务阻塞 |
 | Build output changed after submission | 停止同时构建同一产物，等待事务完成后重新执行 |
 | Missing plugin manifest / Invalid plugin identity or entry class / Corrupt archive entry / Unsafe archive entry | 检查产物是否完整、ID 是否一致、包结构是否符合 Workshop 规范 |
