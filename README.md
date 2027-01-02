@@ -19,6 +19,7 @@ Helper 根据签名、类型关系、元数据和字节码调用关系定位宿�
 | 模块 | 坐标 | 职责 |
 | --- | --- | --- |
 | [`spw-hook-helper`](spw-hook-helper/) | `io.github.gaboron:spw-hook-helper` | JVM Hook 辅助库，提供宿主内部接口的定位、校验与缓存 |
+| [`spw-hot-reload`](docs/hot-reload/index.md) | 开发插件和 PowerShell 脚本 | 构建成功后热更新本地插件，支持同版本调试和失败恢复 |
 
 ## Hook Helper 主要能力
 

@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "spw-modkit"
 
 include(":spw-hook-helper")
+include(":spw-hot-reload")

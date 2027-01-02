@@ -20,6 +20,7 @@
 | --- | --- |
 | [播放与媒体状态](/hook-helper/api-playback) | `PlaybackProgress`、`PlaybackSpeed` |
 | [宿主命令与事件](/hook-helper/api-events) | `HostEvent`、`Transport` |
+| [插件生命周期](/hot-reload/) | `WorkshopLifecycle.resolve(WorkshopApi.Companion.getInstance().getClass())` 根据同步方法签名和 PF4J 调用关系唯一解析插件列表、更新和启动入口，无法确认时抛出异常 |
 | [队列与曲库](/hook-helper/api-library) | `QueueLayout`、`TrackRows`、`PlaylistRows` |
 | [歌词与音频](/hook-helper/api-lyrics-audio) | `NativeLyricsTarget`、`HostPlaybackClock`、`MixTargets` |
 | [导航与 Compose 界面](/hook-helper/api-navigation-ui) | `HostPlayerTarget`、`NativePlayerTarget`、`MiniPlayerLocator`、`SidebarRoute` |

@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+Plugin-Class: io.github.gaboron.reload.ReloadPlugin
+Plugin-Id: spw-hot-reload
+Plugin-Version: ${version}
+Plugin-Provider: GaBoron
+Plugin-Name: SPW Hot Reload
+Plugin-Description: Local development builds only
+Plugin-Has-Config: false
+Plugin-Permissions: class-transform

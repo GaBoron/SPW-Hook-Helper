@@ -1,5 +1,10 @@
 const modules = [
   {
+    text: 'Hot Reload',
+    directory: 'hot-reload',
+    sections: [{ text: '插件开发', items: [{ text: '构建与热更新', file: 'index.md' }] }],
+  },
+  {
     text: 'Hook Helper',
     directory: 'hook-helper',
     sections: [

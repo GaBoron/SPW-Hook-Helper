@@ -42,5 +42,29 @@ title: SPW ModKit
 
 </div>
 </section>
+<section class="modkit-module">
+<div class="modkit-module-heading">
+<div class="modkit-module-icon">
+
+![](/assets/modules/hot-reload.svg)
+
+</div>
+<div class="modkit-module-summary">
+
+### [Hot Reload](/hot-reload/)
+
+构建成功后更新运行中的本地插件，支持同版本调试。
+
+</div>
+</div>
+
+<div class="modkit-module-links">
+
+- [首次配置](/hot-reload/#首次配置)
+- [构建并更新](/hot-reload/#构建并更新)
+- [生命周期与恢复](/hot-reload/#生命周期与恢复)
+
+</div>
+</section>
 </div>
 </div>

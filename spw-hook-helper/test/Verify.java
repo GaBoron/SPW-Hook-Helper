@@ -20,6 +20,12 @@ public class Verify {
         CacheFixture.check();
         ArchiveScanFixture.check();
         HostVariationFixture.check();
+        try {
+            WorkshopLifecycle.resolve(Verify.class);
+            throw new AssertionError("Unrelated Workshop implementation");
+        } catch (ReflectiveOperationException expected) {
+            if (!expected.getMessage().contains("Workshop plugin list")) throw expected;
+        }
         var hooks = new SpwHooks(Verify.class.getClassLoader());
         var custom = new Point<>("test", host -> new Object());
         if (hooks.resolve(custom) != hooks.resolve(custom)
@@ -39,8 +45,28 @@ public class Verify {
         // Keep real player classes out of the synthetic fixtures' parent loader.
         var archive = java.nio.file.Path.of(args[1]).toUri().toURL();
         try (var loader = new java.net.URLClassLoader(new java.net.URL[]{archive}, hooks.loader())) {
+            verifyWorkshop(loader, args[1]);
             verifyHost(new SpwHooks(loader));
         }
+    }
+
+    private static void verifyWorkshop(ClassLoader loader, String archive) throws Exception {
+        var owners = new java.util.ArrayList<String>();
+        try (var jar = new java.util.jar.JarFile(archive)) {
+            for (var entry : jar.stream().filter(e -> e.getName().endsWith(".class")).toList()) {
+                try (var input = jar.getInputStream(entry)) {
+                    var bytes = input.readAllBytes();
+                    if (!new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                            .contains("com/xuncorp/spw/workshop/api/WorkshopApi")) continue;
+                    var model = java.lang.classfile.ClassFile.of().parse(bytes);
+                    if (model.interfaces().stream().anyMatch(i -> i.asInternalName()
+                            .equals("com/xuncorp/spw/workshop/api/WorkshopApi")))
+                        owners.add(model.thisClass().asInternalName().replace('/', '.'));
+                }
+            }
+        }
+        var owner = SpwHooks.unique(owners.toArray(String[]::new), name -> true, "WorkshopApi owner");
+        System.out.println(WorkshopLifecycle.resolve(loader.loadClass(owner)));
     }
 
     private static void verifyHost(SpwHooks hooks) throws Exception {

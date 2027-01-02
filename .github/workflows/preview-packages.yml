@@ -36,7 +36,7 @@ jobs:
         run: gradle --no-daemon --console=plain classes
 
       - name: Run existing tests
-        run: gradle --no-daemon --console=plain :spw-hook-helper:verifyPoints
+        run: gradle --no-daemon --console=plain :spw-hook-helper:verifyPoints :spw-hot-reload:verifyReload
 
       - name: Package the JAR
         run: gradle --no-daemon --console=plain :spw-hook-helper:jar
