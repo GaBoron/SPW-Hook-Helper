@@ -8,7 +8,7 @@
 | --- | --- |
 | Expected one target for … / Expected one configured path | 检查 projects.txt、ID 拼写和重复行；禁止登记 Hot Reload 自身 |
 | Expected an absolute build directory | 填写打包目录的绝对路径，去掉文件名和引号 |
-| Invalid request | 确认开发插件和脚本来自同一版本，旧版接收端需要手动更新一次 |
+| Invalid request | 确认开发插件和脚本来自同一版本，且请求文件内容完整 |
 | Gradle failed | 修复构建错误再执行脚本；本次未提交更新 |
 | Expected one new or refreshed .spmod … found 0 | 检查 -Task 是否生成了新包或刷新了旧包，确认登记目录和 Manifest 中的 Plugin-Id 完全匹配 |
 | Expected one new or refreshed .spmod … found 2 或更多 | 根据列出的候选文件调整打包任务或输出目录，让本次构建只输出一个同 ID 包。未变化的历史包可以保留 |

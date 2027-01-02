@@ -4,61 +4,47 @@
 
 <h1 align="center">SPW ModKit</h1>
 
-<p align="center"><a href="https://github.com/GaBoron/SPW-ModKit/releases/tag/v0.2.0"><img src="docs/badges/release.svg" alt="v0.2.0"></a> <img src="docs/badges/spw-compat.svg" alt="SPW 1.21.0 / dev25"> <a href="https://gaboron.github.io/SPW-ModKit/getting-started"><img src="docs/badges/integration.svg" alt="接入指南"></a> <a href="https://gaboron.github.io/SPW-ModKit/HOOKS"><img src="docs/badges/api.svg" alt="接口文档"></a> <a href="https://github.com/GaBoron/SPW-ModKit/issues"><img src="docs/badges/issues.svg" alt="问题反馈"></a> <a href="LICENSE"><img src="docs/badges/gpl.svg" alt="GPL-3.0-only"></a></p>
+<p align="center"><a href="https://github.com/GaBoron/SPW-ModKit/releases/tag/v0.2.1"><img src="docs/badges/release.svg" alt="v0.2.1"></a> <img src="docs/badges/spw-compat.svg" alt="SPW 1.21.0 / dev25"> <a href="https://gaboron.github.io/SPW-ModKit/hook-helper/getting-started"><img src="docs/badges/integration.svg" alt="接入指南"></a> <a href="https://gaboron.github.io/SPW-ModKit/hook-helper/HOOKS"><img src="docs/badges/api.svg" alt="接口文档"></a> <a href="https://github.com/GaBoron/SPW-ModKit/issues"><img src="docs/badges/issues.svg" alt="问题反馈"></a> <a href="LICENSE"><img src="docs/badges/gpl.svg" alt="GPL-3.0-only"></a></p>
 
-面向 Salt Player for Windows（SPW）插件开发的工具集。现有 Hook Helper 模块提供 JVM Hook 辅助能力，集中维护宿主内部接口的定位、校验与缓存。
-
-Helper 根据签名、类型关系、元数据和字节码调用关系定位宿主方法、字段与调用点，在构建阶段嵌入插件包。
+面向 Salt Player for Windows（SPW）插件开发的工具集。
 
 **验证基准：SPW 1.21.0 · Workshop API dev25**
 
-点位按宿主的实际结构解析，可靠匹配的点位可以跨宿主版本使用；无法唯一确认的点位拒绝绑定。具体边界见 [定位原理与兼容性](https://gaboron.github.io/SPW-ModKit/resolution)。
-
 ## 模块
 
-| 模块 | 坐标 | 职责 |
-| --- | --- | --- |
-| [`spw-hook-helper`](spw-hook-helper/) | `io.github.gaboron:spw-hook-helper` | JVM Hook 辅助库，提供宿主内部接口的定位、校验与缓存 |
-| [`spw-hot-reload`](docs/hot-reload/index.md) | 开发插件和 PowerShell 脚本 | 构建成功后热更新本地插件，支持同版本调试和失败恢复 |
+- **[Hook Helper](https://gaboron.github.io/SPW-ModKit/hook-helper/)**：JVM Hook 辅助库，通过签名、类型关系、元数据和字节码动态定位、校验并缓存宿主内部接口。
+- **[Hot Reload](https://gaboron.github.io/SPW-ModKit/hot-reload/)**：插件热更新工具，构建成功后根据插件 ID 自动识别本次产物并更新运行中的插件，支持同版本调试、升版和失败恢复。
 
-## Hook Helper 主要能力
+## Hook Helper
 
-| 能力 | 提供内容 |
-| --- | --- |
-| [播放与状态](https://gaboron.github.io/SPW-ModKit/api-playback) | 播放控制、进度、音量、音源、设备与媒体会话 |
-| [队列与曲库](https://gaboron.github.io/SPW-ModKit/api-library) | 播放队列、随机顺序、曲库索引、曲目和歌单 |
-| [歌词](https://gaboron.github.io/SPW-ModKit/api-lyrics-audio) | 原生歌词入口、播放时钟、歌词行与重新加载 |
-| [音频](https://gaboron.github.io/SPW-ModKit/api-lyrics-audio) | 解码、混音、标签读取与音频导入 |
-| [导航与界面](https://gaboron.github.io/SPW-ModKit/api-navigation-ui) | 页面栈、路由、窗口、菜单与 Compose UI 调用点 |
-| [点位解析](https://gaboron.github.io/SPW-ModKit/resolution) | 反射签名校验、字节码扫描与持久化缓存 |
+主要能力：
 
-Helper 不负责注册业务 Hook、管理插件生命周期或申请宿主权限，也不包含独立插件入口和联网功能。
+- [播放与状态](https://gaboron.github.io/SPW-ModKit/hook-helper/api-playback)：播放控制、进度、音量、音源、设备与媒体会话。
+- [队列与曲库](https://gaboron.github.io/SPW-ModKit/hook-helper/api-library)：播放队列、曲库索引、曲目和歌单。
+- [歌词与音频](https://gaboron.github.io/SPW-ModKit/hook-helper/api-lyrics-audio)：原生歌词、播放时钟、歌词行、解码、混音和标签读取。
+- [导航与界面](https://gaboron.github.io/SPW-ModKit/hook-helper/api-navigation-ui)：页面栈、路由、窗口、菜单与 Compose UI 调用点。
+- [点位解析](https://gaboron.github.io/SPW-ModKit/hook-helper/resolution)：反射签名校验、字节码扫描与缓存。
 
-## 接入方式
-
-在 SPW 插件工程中声明 Helper 版本：
+在插件工程中声明 Helper 版本：
 
 ```properties
-spwHookHelperVersion=0.2.0
+spwHookHelperVersion=0.2.1
 ```
 
-通过 Gradle 从 [GitHub Releases](https://github.com/GaBoron/SPW-ModKit/releases/latest) 获取对应 JAR，并内嵌至插件包。完整配置及调用示例见[接入指南](https://gaboron.github.io/SPW-ModKit/getting-started)。
+依赖坐标：`io.github.gaboron:spw-hook-helper`。通过 Gradle 获取对应 Release JAR，并内嵌至插件包。完整配置及调用示例见[接入指南](https://gaboron.github.io/SPW-ModKit/hook-helper/getting-started)。
+
+Helper 根据实际宿主结构解析点位，无法唯一确认时拒绝绑定。业务 Hook 注册、回调和权限由调用插件管理。
+
+## Hot Reload
+
+从 [GitHub Releases](https://github.com/GaBoron/SPW-ModKit/releases/latest) 下载 Hot Reload 插件，在 SPW 中安装并启用；在本机登记目标插件 ID 与构建输出目录，通过配套 PowerShell 脚本构建并热更新。
+
+详见[安装与配置](https://gaboron.github.io/SPW-ModKit/hot-reload/getting-started)及[日常开发](https://gaboron.github.io/SPW-ModKit/hot-reload/usage)。
 
 ## 文档
 
 [在线开发者文档](https://gaboron.github.io/SPW-ModKit/) · [纯文本文档](https://gaboron.github.io/SPW-ModKit/llms-full.txt)
 
-| 文档 | 内容 |
-| --- | --- |
-| [接入指南](https://gaboron.github.io/SPW-ModKit/getting-started) | 环境、Gradle 依赖、打包与本地联调 |
-| [第一次 Hook](https://gaboron.github.io/SPW-ModKit/first-hook) | 从定位到注册、回调与释放 |
-| [接口索引](https://gaboron.github.io/SPW-ModKit/HOOKS) | 按宿主能力分类的 API |
-| [宿主命令与事件](https://gaboron.github.io/SPW-ModKit/api-events) | 命令签名、参数与接收者 |
-| [底层定位工具](https://gaboron.github.io/SPW-ModKit/api-discovery) | 解析结构与扩展发现器 |
-| [缓存与批量扫描](https://gaboron.github.io/SPW-ModKit/cache) | 缓存生命周期、批次解析与重试 |
-| [常见问题](https://gaboron.github.io/SPW-ModKit/troubleshooting) | 按接入阶段排查 |
-| [开发与验证](https://gaboron.github.io/SPW-ModKit/development) | 源码构建与点位验证 |
-
 ## 许可证
 
-[GNU GPL v3.0 only](LICENSE)。使用或再分发时请保留 Helper 随附的许可与署名文件。依赖和打包说明见[第三方声明](https://gaboron.github.io/SPW-ModKit/THIRD_PARTY_NOTICES)。
+[GNU GPL v3.0 only](LICENSE)。使用或再分发时请保留随附许可与署名文件。依赖和打包说明见[第三方声明](https://gaboron.github.io/SPW-ModKit/THIRD_PARTY_NOTICES)。

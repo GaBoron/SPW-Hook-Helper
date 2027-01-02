@@ -21,7 +21,7 @@ Get-ChildItem .\spw-hot-reload\build\libs\*.spmod
 
 将下载或生成的 `spw-hot-reload-<版本>.spmod` 通过 SPW 插件管理界面手动导入并启用，按宿主提示授予插件声明的 `class-transform` 权限。无需额外安装 Helper JAR，构建产物已包含 Helper。
 
-请将 [reload.ps1](https://github.com/GaBoron/SPW-ModKit/blob/main/spw-hot-reload/reload.ps1) 和开发插件配套更新。目录配置使用新的请求格式。若使用早期的固定文件名配置，请从同一份源码构建并手动导入新版 Hot Reload，更新脚本，再将每行末尾的包文件名去掉，保留构建目录。目标插件无需修改。
+从与开发插件相同版本的源码获取 [reload.ps1](https://github.com/GaBoron/SPW-ModKit/blob/v0.2.1/spw-hot-reload/reload.ps1)，可以复制到固定的开发工具目录，供各个工程调用。
 
 ## 安装待调试插件
 
